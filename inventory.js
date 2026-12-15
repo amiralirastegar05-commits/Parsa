@@ -20,8 +20,8 @@ BZ.inventory = {
 
   buyWeapon(id) {
     const w = BZ.weapons.get(id);
-    if (this.ownsWeapon(id)) return { ok: false, reason: 'ALREADY OWNED' };
-    if (!this.canAfford(w.price)) return { ok: false, reason: 'INSUFFICIENT FUNDS' };
+    if (this.ownsWeapon(id)) return { ok: false, reason: 'already_owned' };
+    if (!this.canAfford(w.price)) return { ok: false, reason: 'funds' };
     this.addCoins(-w.price);
     this.d.owned.weapons.push(id);
     const skinId = id + '_default';
@@ -32,10 +32,10 @@ BZ.inventory = {
 
   buySkin(id) {
     const s = BZ.weapons.skinById(id);
-    if (!s) return { ok: false, reason: 'UNKNOWN ITEM' };
-    if (!this.ownsWeapon(s.w)) return { ok: false, reason: 'WEAPON REQUIRED' };
-    if (this.d.owned.skins[s.w] === id) return { ok: false, reason: 'ALREADY OWNED' };
-    if (!this.canAfford(s.price)) return { ok: false, reason: 'INSUFFICIENT FUNDS' };
+    if (!s) return { ok: false, reason: 'unknown' };
+    if (!this.ownsWeapon(s.w)) return { ok: false, reason: 'weapon_req' };
+    if (this.d.owned.skins[s.w] === id) return { ok: false, reason: 'already_owned' };
+    if (!this.canAfford(s.price)) return { ok: false, reason: 'funds' };
     this.addCoins(-s.price);
     this.d.owned.skins[s.w] = id;
     BZ.store.save();
@@ -44,8 +44,8 @@ BZ.inventory = {
 
   buyCharacter(id) {
     const c = BZ.CHARACTERS.find(x => x.id === id);
-    if (this.ownsCharacter(id)) return { ok: false, reason: 'ALREADY OWNED' };
-    if (!this.canAfford(c.price)) return { ok: false, reason: 'INSUFFICIENT FUNDS' };
+    if (this.ownsCharacter(id)) return { ok: false, reason: 'already_owned' };
+    if (!this.canAfford(c.price)) return { ok: false, reason: 'funds' };
     this.addCoins(-c.price);
     this.d.owned.characters.push(id);
     BZ.store.save();
@@ -54,11 +54,11 @@ BZ.inventory = {
 
   buyArmor(id) {
     const a = BZ.ARMOR.find(x => x.id === id);
-    if (this.d.owned.armor === id) return { ok: false, reason: 'ALREADY EQUIPPED' };
+    if (this.d.owned.armor === id) return { ok: false, reason: 'equipped' };
     const cur = BZ.ARMOR.findIndex(x => x.id === this.d.owned.armor);
     const nxt = BZ.ARMOR.findIndex(x => x.id === id);
-    if (nxt <= cur) return { ok: false, reason: 'LOWER TIER' };
-    if (!this.canAfford(a.price)) return { ok: false, reason: 'INSUFFICIENT FUNDS' };
+    if (nxt <= cur) return { ok: false, reason: 'lower_tier' };
+    if (!this.canAfford(a.price)) return { ok: false, reason: 'funds' };
     this.addCoins(-a.price);
     this.d.owned.armor = id;
     BZ.store.save();
@@ -67,9 +67,9 @@ BZ.inventory = {
 
   buyGear(id) {
     const g = BZ.GEAR.find(x => x.id === id);
-    if (this.ownsGear(id)) return { ok: false, reason: 'ALREADY OWNED' };
-    if (g.req && !this.ownsGear(g.req)) return { ok: false, reason: 'REQUIRES ' + BZ.GEAR.find(x => x.id === g.req).name };
-    if (!this.canAfford(g.price)) return { ok: false, reason: 'INSUFFICIENT FUNDS' };
+    if (this.ownsGear(id)) return { ok: false, reason: 'already_owned' };
+    if (g.req && !this.ownsGear(g.req)) return { ok: false, reason: 'requires', extra: BZ.i18n.item(BZ.GEAR.find(x => x.id === g.req)) };
+    if (!this.canAfford(g.price)) return { ok: false, reason: 'funds' };
     this.addCoins(-g.price);
     this.d.owned.gear.push(id);
     BZ.store.save();
@@ -78,8 +78,8 @@ BZ.inventory = {
 
   buySlot(id) {
     const s = BZ.SLOTS.find(x => x.id === id);
-    if (this.d.owned.slots >= 3) return { ok: false, reason: 'ALREADY OWNED' };
-    if (!this.canAfford(s.price)) return { ok: false, reason: 'INSUFFICIENT FUNDS' };
+    if (this.d.owned.slots >= 3) return { ok: false, reason: 'already_owned' };
+    if (!this.canAfford(s.price)) return { ok: false, reason: 'funds' };
     this.addCoins(-s.price);
     this.d.owned.slots = 3;
     BZ.store.save();
@@ -133,7 +133,9 @@ BZ.inventory = {
   recordMatch(r) {
     const s = this.d.stats;
     s.kills += r.kills; s.deaths += r.deaths; s.shots += r.shots; s.hits += r.hits;
-    s.headshots += r.headshots; s.matches += 1; s.playtime += r.time;
+    s.headshots += r.headshots; s.grenadeKills = (s.grenadeKills || 0) + (r.grenadeKills || 0);
+    s.matches += 1; s.playtime += r.time;
+    if (r.wave && r.wave > (s.bestWave || 0)) s.bestWave = r.wave;
     if (r.score > s.bestScore) s.bestScore = r.score;
     if (!s.bestRank || (r.rank && r.rank < s.bestRank)) s.bestRank = r.rank;
     BZ.store.save();

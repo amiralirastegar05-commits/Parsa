@@ -33,7 +33,7 @@ BZ.controls = (function () {
       switch (e.code) {
         case 'Space': C.hooks.onJump && C.hooks.onJump(); e.preventDefault(); break;
         case 'KeyR': C.hooks.onReload && C.hooks.onReload(); break;
-        case 'KeyG': C.hooks.onGrenade && C.hooks.onGrenade(); break;
+        case 'KeyG': C.hooks.onNadeDown && C.hooks.onNadeDown(); break;
         case 'KeyE': C.hooks.onInteract && C.hooks.onInteract(); break;
         case 'Digit1': C.hooks.onWeapon && C.hooks.onWeapon(0); break;
         case 'Digit2': C.hooks.onWeapon && C.hooks.onWeapon(1); break;
@@ -45,9 +45,13 @@ BZ.controls = (function () {
     });
     window.addEventListener('keyup', (e) => {
       C.keys[e.code] = false;
+      if (e.code === 'KeyG') { C.hooks.onNadeUp && C.hooks.onNadeUp(); }
       if (e.code === 'Tab') { C.hooks.onScore && C.hooks.onScore(false); e.preventDefault(); }
     });
-    window.addEventListener('blur', () => { C.keys = {}; C.firing = false; C.aiming = false; });
+    window.addEventListener('blur', () => {
+      C.keys = {}; C.firing = false; C.aiming = false;
+      C.hooks.onNadeCancel && C.hooks.onNadeCancel();
+    });
 
     /* ---------- mouse / pointer lock ---------- */
     document.addEventListener('pointerlockchange', () => {
@@ -140,7 +144,23 @@ BZ.controls = (function () {
     bindBtn('btn-jump', () => C.hooks.onJump && C.hooks.onJump());
     bindBtn('btn-crouch', () => { C.crouchToggle = !C.crouchToggle; document.getElementById('btn-crouch').classList.toggle('active', C.crouchToggle); });
     bindBtn('btn-reload', () => C.hooks.onReload && C.hooks.onReload());
-    bindBtn('btn-nade', () => C.hooks.onGrenade && C.hooks.onGrenade());
+    // grenade: press = start trajectory aim, release = throw
+    const nadeBtn = document.getElementById('btn-nade');
+    if (nadeBtn) {
+      nadeBtn.addEventListener('pointerdown', (e) => {
+        e.preventDefault(); nadeBtn.classList.add('active');
+        C.hooks.onNadeDown && C.hooks.onNadeDown();
+      });
+      const nadeUp = (e) => {
+        e.preventDefault(); nadeBtn.classList.remove('active');
+        C.hooks.onNadeUp && C.hooks.onNadeUp();
+      };
+      nadeBtn.addEventListener('pointerup', nadeUp);
+      nadeBtn.addEventListener('pointercancel', (e) => {
+        e.preventDefault(); nadeBtn.classList.remove('active');
+        C.hooks.onNadeCancel && C.hooks.onNadeCancel();
+      });
+    }
     bindBtn('btn-weapon', () => C.hooks.onCycle && C.hooks.onCycle(1));
     bindBtn('btn-board', () => C.hooks.onScore && C.hooks.onScore(true), () => C.hooks.onScore && C.hooks.onScore(false));
   }
@@ -198,6 +218,7 @@ BZ.controls = (function () {
   C.reset = function () {
     C.keys = {}; C.firing = false; C.aiming = false; C.crouchToggle = false;
     C.lookDX = C.lookDY = 0;
+    C.hooks.onNadeCancel && C.hooks.onNadeCancel();
     const aim = document.getElementById('btn-aim'); if (aim) aim.classList.remove('active');
     const cr = document.getElementById('btn-crouch'); if (cr) cr.classList.remove('active');
   };

@@ -41,7 +41,7 @@ BZ.game = (function () {
 
   /* match */
   const match = {
-    active: false, kills: 0, score: 0, shots: 0, hits: 0, headshots: 0,
+    active: false, kills: 0, score: 0, shots: 0, hits: 0, headshots: 0, grenadeKills: 0,
     deaths: 0, time: 0, timeLeft: 0, wave: 0, enemiesTotal: 0, spawned: 0,
     mode: 'combat', // combat | extraction | done
     spawnQueue: 0, spawnT: 0, interactT: 0
@@ -67,9 +67,10 @@ BZ.game = (function () {
      ============================================================ */
   function init() {
     BZ.store.load();
+    BZ.i18n.init();
     const loadFill = document.getElementById('load-fill');
     const loadText = document.getElementById('load-text');
-    const steps = ['ESTABLISHING UPLINK…', 'CALIBRATING OPTICS…', 'BUILDING THEATER…', 'ARMING SYSTEMS…', 'DEPLOYING UI…', 'READY'];
+    const steps = ['load.s1', 'load.s2', 'load.s3', 'load.s4', 'load.s5', 'load.s6'].map(k => BZ.i18n.t(k));
     let step = 0;
     const stepTimer = setInterval(() => {
       step++;
@@ -107,7 +108,7 @@ BZ.game = (function () {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 1.22;
     renderer.setSize(innerWidth, innerHeight);
     scene = new THREE.Scene();
     scene.background = new THREE.Color(C.WORLD.NIGHT_SKY);
@@ -143,7 +144,7 @@ BZ.game = (function () {
     // ground
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(world.size + 80, world.size + 80),
-      new THREE.MeshStandardMaterial({ map: A.groundWet(), roughness: .38, metalness: .42, color: 0x8d939e })
+      new THREE.MeshStandardMaterial({ map: A.groundWet(), bumpMap: A.groundWet(), bumpScale: .28, roughness: .38, metalness: .42, color: 0x8d939e })
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
@@ -263,6 +264,13 @@ BZ.game = (function () {
       sp.position.set(x, 7.2, z);
       sp.target.position.set(x + rand(-6, 6), 0, z + rand(4, 8));
       scene.add(sp, sp.target);
+      // volumetric light cone (visual)
+      const fcone = new THREE.Mesh(
+        new THREE.ConeGeometry(5.4, 7.2, 16, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xffeecf, transparent: true, opacity: .05, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+      );
+      fcone.position.set(x, 3.55, z);
+      scene.add(fcone);
       world.colliders.push(new THREE.Box3(new THREE.Vector3(x - .3, 0, z - .3), new THREE.Vector3(x + .3, 7.5, z + .3)));
     });
 
@@ -311,6 +319,35 @@ BZ.game = (function () {
     gridPts.forEach(([x, z]) => world.enemySpawns.push(new THREE.Vector3(x, 0, z)));
 
     /* ---------- sky ---------- */
+    // gradient sky dome (horizon glow)
+    const skyC = document.createElement('canvas'); skyC.width = 16; skyC.height = 256;
+    const skctx = skyC.getContext('2d');
+    const skyG = skctx.createLinearGradient(0, 0, 0, 256);
+    skyG.addColorStop(0, '#02030a');
+    skyG.addColorStop(.42, '#070b16');
+    skyG.addColorStop(.78, '#101a2e');
+    skyG.addColorStop(.93, '#1d2b45');
+    skyG.addColorStop(1, '#26354f');
+    skctx.fillStyle = skyG; skctx.fillRect(0, 0, 16, 256);
+    const skyTex = new THREE.CanvasTexture(skyC);
+    const skyDome = new THREE.Mesh(
+      new THREE.SphereGeometry(500, 24, 18),
+      new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, depthWrite: false })
+    );
+    skyDome.renderOrder = -10;
+    scene.add(skyDome);
+
+    // distant skyline silhouettes
+    const skyLineMat = new THREE.MeshBasicMaterial({ color: 0x0a1220, fog: false });
+    for (let i = 0; i < 42; i++) {
+      const a = i / 42 * Math.PI * 2 + rand(-.06, .06);
+      const r = rand(360, 460);
+      const h = rand(18, 95), w = rand(22, 60), d = rand(18, 44);
+      const bl = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), skyLineMat);
+      bl.position.set(Math.cos(a) * r, h / 2 - 6, Math.sin(a) * r);
+      scene.add(bl);
+    }
+
     // stars
     const starGeo = new THREE.BufferGeometry();
     const starPos = new Float32Array(700 * 3);
@@ -337,6 +374,11 @@ BZ.game = (function () {
     moon.scale.setScalar(90);
     moon.position.set(-160, 190, -300);
     scene.add(moon);
+    // soft halo behind the moon
+    const moonHalo = new THREE.Sprite(new THREE.SpriteMaterial({ map: moonTex, fog: false, depthWrite: false, transparent: true, opacity: .28, blending: THREE.AdditiveBlending }));
+    moonHalo.scale.setScalar(340);
+    moonHalo.position.copy(moon.position);
+    scene.add(moonHalo);
 
     // clouds
     const cloudC = document.createElement('canvas'); cloudC.width = 256; cloudC.height = 128;
@@ -357,11 +399,11 @@ BZ.game = (function () {
     }
 
     /* ---------- lights ---------- */
-    hemiLight = new THREE.HemisphereLight(0x25324a, 0x0a0c12, .5);
+    hemiLight = new THREE.HemisphereLight(0x25324a, 0x0a0c12, .62);
     scene.add(hemiLight);
     ambLight = new THREE.AmbientLight(0x1a2333, .55);
     scene.add(ambLight);
-    moonLight = new THREE.DirectionalLight(0x9fb8e8, .85);
+    moonLight = new THREE.DirectionalLight(0x9fb8e8, .98);
     moonLight.position.set(-90, 130, -160);
     moonLight.castShadow = true;
     moonLight.shadow.mapSize.set(2048, 2048);
@@ -508,6 +550,43 @@ BZ.game = (function () {
     }
   }
 
+  /* expanding explosion shockwave rings */
+  let shocks = [];
+  function shockwave(pos) {
+    const m = new THREE.Mesh(
+      new THREE.RingGeometry(.6, 1, 36),
+      new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: .85, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+    );
+    m.rotation.x = -Math.PI / 2;
+    m.position.copy(pos).setY(.12);
+    scene.add(m);
+    shocks.push({ m, t: 0 });
+  }
+
+  function updateShocks(dt) {
+    for (let i = shocks.length - 1; i >= 0; i--) {
+      const s = shocks[i];
+      s.t += dt * 2.4;
+      s.m.scale.setScalar(1 + s.t * C.BALANCE.GRENADE_RADIUS * 1.5);
+      s.m.material.opacity = Math.max(0, .85 * (1 - s.t));
+      if (s.t >= 1) {
+        scene.remove(s.m);
+        s.m.geometry.dispose();
+        s.m.material.dispose();
+        shocks.splice(i, 1);
+      }
+    }
+  }
+
+  /* floating damage number at a world position */
+  const _proj = new THREE.Vector3();
+  function spawnDamageNum(worldPos, amount, kind) {
+    if (!camera) return;
+    _proj.copy(worldPos).project(camera);
+    if (_proj.z > 1) return;
+    BZ.ui.damageNum((_proj.x * .5 + .5) * innerWidth, (-_proj.y * .5 + .5) * innerHeight, amount, kind);
+  }
+
   /* ============================================================
      VIEWMODEL
      ============================================================ */
@@ -557,7 +636,9 @@ BZ.game = (function () {
     BZ.controls.init(document.getElementById('gl'), {
       onJump: () => { if (state === 'playing' && player.onGround && player.alive) { player.vel.y = C.PLAYER.JUMP_VEL; player.onGround = false; BZ.audio.jump(); } },
       onReload: () => startReload(),
-      onGrenade: () => throwGrenade(),
+      onNadeDown: () => startNadeAim(),
+      onNadeUp: () => releaseNade(),
+      onNadeCancel: () => cancelNadeAim(),
       onInteract: () => { match.interactHeld = true; },
       onWeapon: (i) => { if (i < loadout.length) switchWeapon(i); },
       onCycle: (dir) => { if (loadout.length > 1 && state === 'playing') switchWeapon((curW + dir + loadout.length) % loadout.length); },
@@ -609,6 +690,7 @@ BZ.game = (function () {
 
   function pauseGame() {
     if (state !== 'playing' || !player.alive) return;
+    cancelNadeAim();
     state = 'paused';
     BZ.controls.enabled = false;
     BZ.controls.unlock();
@@ -641,9 +723,9 @@ BZ.game = (function () {
 
     // reset match state
     Object.assign(match, {
-      active: true, kills: 0, score: 0, shots: 0, hits: 0, headshots: 0,
+      active: true, kills: 0, score: 0, shots: 0, hits: 0, headshots: 0, grenadeKills: 0,
       deaths: 0, time: 0, timeLeft: m.timeLimit, wave: 0, mode: 'combat',
-      enemiesTotal: m.waves.reduce((a, b) => a + b, 0), spawned: 0,
+      enemiesTotal: m.endless ? 0 : m.waves.reduce((a, b) => a + b, 0), spawned: 0,
       spawnQueue: 0, spawnT: 1.2, interactT: 0, interactHeld: false
     });
 
@@ -686,12 +768,12 @@ BZ.game = (function () {
 
     state = 'playing';
     BZ.ui.show('hud');
-    BZ.ui.setObjective(m.objective);
+    BZ.ui.setObjective(BZ.i18n.mf(m, 'objective'));
     BZ.ui.setScore(0);
     BZ.ui.setGrenades(player.grenades);
     BZ.ui.setVitals(player.hp, C.PLAYER.MAX_HP, player.armor, player.maxArmor);
-    BZ.ui.hint(BZ.store.data.settings.showHints ? (BZ.controls.isTouch ? 'LEFT STICK — MOVE · DRAG — AIM · HOLD FIRE' : 'WASD MOVE · SHIFT SPRINT · R RELOAD · G FRAG · TAB RANKINGS') : '');
-    BZ.ui.waveBanner('WAVE 1 / ' + m.waves.length);
+    BZ.ui.hint(BZ.store.data.settings.showHints ? BZ.i18n.t(BZ.controls.isTouch ? 'hint.touch' : 'hint.kb') : '');
+    BZ.ui.waveBanner(m.endless ? BZ.i18n.t('wave') + ' 1' : BZ.i18n.t('waveBanner', { a: 1, b: m.waves.length }));
     BZ.controls.enabled = true;
     BZ.controls.reset();
     BZ.controls.lock();
@@ -704,6 +786,7 @@ BZ.game = (function () {
   }
 
   function cleanupMatch() {
+    cancelNadeAim();
     match.active = false;
     enemies.forEach(e => scene.remove(e.group));
     enemies = [];
@@ -718,10 +801,22 @@ BZ.game = (function () {
   function nextWave() {
     const m = BZ.missions.get(currentMissionId);
     match.wave++;
+    if (m.endless) {
+      match.spawnQueue = 3 + Math.round(match.wave * 1.35);
+      match.enemiesTotal += match.spawnQueue;
+      match.spawnT = 1.1;
+      if (match.wave > 1) BZ.ui.waveBanner(BZ.i18n.t('wave') + ' ' + match.wave);
+      if (match.wave >= 10) BZ.ach.unlock('survivor');
+      if (match.wave > (BZ.store.data.stats.bestWave || 0)) {
+        BZ.store.data.stats.bestWave = match.wave;
+        BZ.store.save();
+      }
+      return;
+    }
     if (match.wave > m.waves.length) return;
     match.spawnQueue = m.waves[match.wave - 1];
     match.spawnT = .8;
-    if (match.wave > 1) BZ.ui.waveBanner('WAVE ' + match.wave + ' / ' + m.waves.length);
+    if (match.wave > 1) BZ.ui.waveBanner(BZ.i18n.t('waveBanner', { a: match.wave, b: m.waves.length }));
   }
 
   function spawnEnemy() {
@@ -729,9 +824,14 @@ BZ.game = (function () {
     // choose spawn away from player
     const opts = world.enemySpawns.filter(p => p.distanceTo(player.pos) > 24);
     const sp = (opts.length ? opts : world.enemySpawns)[Math.floor(Math.random() * (opts.length || 1))];
+    const wv = m.endless ? match.wave : 1;
+    const hpS = m.enemyHP * (m.endless ? 1 + .15 * (wv - 1) : 1);
+    const dmgS = m.enemyDmg * (m.endless ? 1 + .09 * (wv - 1) : 1);
+    const accS = m.endless ? Math.min(.75, m.enemyAcc + .02 * (wv - 1)) : m.enemyAcc;
+    const spdS = m.endless ? Math.min(5.2, m.enemySpeed + .07 * (wv - 1)) : m.enemySpeed;
     const e = new BZ.Enemy({
       pos: sp.clone().add(new THREE.Vector3(rand(-2, 2), 0, rand(-2, 2))),
-      hp: m.enemyHP, dmg: m.enemyDmg, acc: m.enemyAcc, speed: m.enemySpeed * rand(.9, 1.1)
+      hp: hpS, dmg: dmgS, acc: accS, speed: spdS * rand(.9, 1.1)
     });
     e.ping = 0;
     scene.add(e.group);
@@ -767,16 +867,19 @@ BZ.game = (function () {
     rewards.total = rewards.mission + rewards.kills + rewards.acc + rewards.rankBonus;
     BZ.inventory.addCoins(rewards.total);
     const unlockedNew = BZ.missions.complete(currentMissionId);
-    const next = BZ.missions.get(Math.min(currentMissionId + 1, BZ.MISSIONS.length));
+    const next = BZ.missions.get(Math.min(currentMissionId + 1, 6));
     BZ.inventory.recordMatch({
       kills: match.kills, deaths: match.deaths, shots: match.shots, hits: match.hits,
-      headshots: match.headshots, time: Math.round(match.time), score: match.score, rank
+      headshots: match.headshots, grenadeKills: match.grenadeKills || 0,
+      time: Math.round(match.time), score: match.score, rank
     });
+    if (match.deaths === 0) BZ.ach.unlock('ghost');
+    if (currentMissionId === 6) BZ.ach.unlock('legend');
 
     BZ.ui.renderResults({
       rank, board: final.board, kills: match.kills, headshots: match.headshots,
       acc, time: match.time, deaths: match.deaths, score: match.score,
-      rewards, unlockedNew: unlockedNew, unlockedName: next.code, completedAll: currentMissionId === BZ.MISSIONS.length
+      rewards, unlockedNew: unlockedNew, unlockedName: BZ.i18n.mf(next, 'code'), completedAll: currentMissionId === 6
     });
     BZ.ui.show('results');
     BZ.audio.tension(false);
@@ -798,6 +901,10 @@ BZ.game = (function () {
   function playerDied() {
     player.alive = false;
     match.deaths++;
+    if (BZ.missions.get(currentMissionId).endless) {
+      const s = BZ.store.data.stats;
+      if (match.wave > (s.bestWave || 0)) { s.bestWave = match.wave; BZ.store.save(); }
+    }
     state = 'dead';
     BZ.controls.enabled = false;
     BZ.controls.unlock();
@@ -837,7 +944,7 @@ BZ.game = (function () {
     BZ.controls.lock();
     BZ.audio.tension(true);
     BZ.audio.ui();
-    BZ.ui.toast('REDEPLOYED — SCORE PENALTY APPLIED', 'err');
+    BZ.ui.toast(BZ.i18n.t('toast.redeploy'), 'err');
   }
 
   function isSpawnValid(p) {
@@ -952,6 +1059,7 @@ BZ.game = (function () {
         match.hits++;
         const dmg = w.def.dmg * (bestHead ? w.def.headMult : 1) * (w.def.pellets > 1 ? 1 : 1);
         const res = bestE.takeDamage(dmg, bestHead);
+        spawnDamageNum(hitPoint.clone().add(_v4.set(rand(-.25, .25), rand(-.1, .35), rand(-.25, .25))), Math.round(dmg), bestHead ? 'head' : (res === 'dead' ? 'kill' : ''));
         bestE.ping = 4;
         alertNearby(bestE.pos, 18);
         emit(hitPoint, new THREE.Vector3(0, .8, 0), 1.2, 6, 0x8a1a1a, .5, 4, 0);
@@ -1000,13 +1108,22 @@ BZ.game = (function () {
     }
   }
 
-  function onEnemyKilled(e, headshot) {
+  function onEnemyKilled(e, headshot, source) {
     match.kills++;
+    if (source === 'grenade') match.grenadeKills = (match.grenadeKills || 0) + 1;
     let gain = C.BALANCE.KILL_SCORE + (headshot ? C.BALANCE.HEADSHOT_BONUS : 0);
     match.score += gain;
     BZ.ui.setScore(match.score);
     BZ.leaderboard.setPlayer(match.kills, match.score);
-    BZ.ui.killfeed((headshot ? 'HEADSHOT — ' : 'ELIMINATED — ') + 'HOSTILE  +' + gain, headshot);
+    BZ.ui.killfeed((headshot ? BZ.i18n.t('feed.headshot') : BZ.i18n.t('feed.kill')) + BZ.i18n.t('feed.hostile') + '  +' + gain, headshot);
+    // brief slow-motion on every elimination (extra feature)
+    slowmoT = headshot ? .5 : .34;
+    timeScale = headshot ? .32 : .52;
+    // achievements
+    BZ.ach.unlock('first_blood');
+    if (match.kills >= 25) BZ.ach.unlock('rampage');
+    if ((BZ.store.data.stats.headshots + match.headshots) >= 10) BZ.ach.unlock('deadeye');
+    if (((BZ.store.data.stats.grenadeKills || 0) + (match.grenadeKills || 0)) >= 5) BZ.ach.unlock('grenadier');
     // drops
     const roll = Math.random();
     if (roll < .16) spawnPickup('hp', e.pos.clone());
@@ -1030,20 +1147,143 @@ BZ.game = (function () {
     if (player.hp <= 0) playerDied();
   }
 
+  /* ============================================================
+     GRENADES — ballistics aim exactly at the crosshair point.
+     Hold G (or the touch button) to preview the trajectory arc,
+     release to throw.
+     ============================================================ */
+  function computeNadeThrow() {
+    // apply look input that arrived since the last rendered frame so
+    // the grenade goes exactly where the crosshair is right now
+    const look = BZ.controls.consumeLook();
+    player.yaw -= look.dx;
+    player.pitch = clamp(player.pitch - look.dy, -1.45, 1.45);
+    camera.rotation.set(0, 0, 0);
+    camera.rotateY(player.yaw);
+    camera.rotateX(player.pitch + player.recoil * .8);
+    camera.updateMatrixWorld(true);
+
+    const dir = camera.getWorldDirection(new THREE.Vector3());
+    const camPos = camera.getWorldPosition(new THREE.Vector3());
+    const start = camPos.clone().addScaledVector(dir, .55);
+    start.y = Math.max(.25, start.y - .05);
+
+    // find where the crosshair points (walls + ground plane)
+    _ray.origin.copy(camPos); _ray.direction.copy(dir);
+    let hitDist = Infinity, hit = null;
+    for (const b of world.colliders) {
+      const h = _ray.intersectBox(b, _v3);
+      if (h) { const d = h.distanceTo(camPos); if (d < hitDist) { hitDist = d; hit = h.clone(); } }
+    }
+    if (dir.y < -.02) {
+      const tg = -camPos.y / dir.y;
+      if (tg > 0 && tg < hitDist) { hitDist = tg; hit = camPos.clone().addScaledVector(dir, tg); }
+    }
+
+    const MAX_THROW = 34;
+    const target = (hit && hitDist <= MAX_THROW) ? hit : camPos.clone().addScaledVector(dir, MAX_THROW);
+
+    // solve a toss that arcs onto the target point
+    const g = C.PLAYER.GRAVITY * .8;
+    const delta = target.clone().sub(start);
+    const dist = Math.hypot(delta.x, delta.z);
+    const flight = clamp(.5 + dist * .05, .55, 1.7);
+    const vel = new THREE.Vector3(
+      delta.x / flight,
+      (delta.y + .5 * g * flight * flight) / flight,
+      delta.z / flight
+    );
+    const sp = vel.length();
+    if (sp > 24) vel.multiplyScalar(24 / sp);
+    vel.add(player.vel.clone().multiplyScalar(.25));
+    return { start, vel, target };
+  }
+
+  let nadeAiming = false;
+  let nadePreview = null; // { dots: [], ring }
+
+  function buildNadePreview() {
+    const dots = [];
+    const geo = new THREE.SphereGeometry(.075, 6, 5);
+    const mat = new THREE.MeshBasicMaterial({ color: 0xe8c65c, transparent: true, opacity: .9, depthWrite: false, fog: false });
+    for (let i = 0; i < 30; i++) {
+      const m = new THREE.Mesh(geo, mat);
+      m.visible = false;
+      m.frustumCulled = false;
+      scene.add(m);
+      dots.push(m);
+    }
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(.55, .72, 26),
+      new THREE.MeshBasicMaterial({ color: 0xe8c65c, transparent: true, opacity: .55, side: THREE.DoubleSide, depthWrite: false, fog: false })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.visible = false;
+    scene.add(ring);
+    nadePreview = { dots, ring };
+  }
+
+  function startNadeAim() {
+    if (state !== 'playing' || !player.alive || player.grenades <= 0) return;
+    if (!nadePreview) buildNadePreview();
+    nadeAiming = true;
+    updateNadePreview();
+  }
+
+  function cancelNadeAim() {
+    nadeAiming = false;
+    if (!nadePreview) return;
+    nadePreview.dots.forEach(d => d.visible = false);
+    nadePreview.ring.visible = false;
+  }
+
+  function releaseNade() {
+    if (!nadeAiming) return;
+    cancelNadeAim();
+    throwGrenade();
+  }
+
+  function updateNadePreview() {
+    if (!nadeAiming || !nadePreview) return;
+    const { start, vel } = computeNadeThrow();
+    const g = C.PLAYER.GRAVITY * .8;
+    const step = .075;
+    let p = start.clone(), v = vel.clone();
+    const pts = [p.clone()];
+    for (let i = 0; i < nadePreview.dots.length - 1; i++) {
+      v.y -= g * step;
+      const next = p.clone().addScaledVector(v, step);
+      let stop = next.y <= .08;
+      if (!stop) {
+        for (const b of world.colliders) {
+          if (next.x > b.min.x && next.x < b.max.x && next.y > b.min.y && next.y < b.max.y && next.z > b.min.z && next.z < b.max.z) { stop = true; break; }
+        }
+      }
+      if (stop) { next.y = Math.max(.08, next.y); pts.push(next.clone()); break; }
+      pts.push(next.clone());
+      p = next;
+    }
+    for (let i = 0; i < nadePreview.dots.length; i++) {
+      const d = nadePreview.dots[i];
+      const pt = pts[Math.min(i, pts.length - 1)];
+      d.position.copy(pt);
+      d.visible = i < pts.length;
+    }
+    const last = pts[pts.length - 1];
+    nadePreview.ring.position.copy(last).setY(Math.max(.09, last.y));
+    nadePreview.ring.visible = true;
+  }
+
   function throwGrenade() {
     if (state !== 'playing' || !player.alive || player.grenades <= 0) return;
     player.grenades--;
     BZ.ui.setGrenades(player.grenades);
     BZ.audio.pin();
-    const dir = camera.getWorldDirection(new THREE.Vector3());
+    const toss = computeNadeThrow();
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(.09, 10, 8), BZ.assets.mat.gunmetal());
-    const start = camera.getWorldPosition(new THREE.Vector3()).addScaledVector(dir, .5);
-    mesh.position.copy(start);
+    mesh.position.copy(toss.start);
     scene.add(mesh);
-    nades.push({
-      mesh, vel: dir.multiplyScalar(14).add(new THREE.Vector3(0, 3.4, 0)).add(player.vel.clone().multiplyScalar(.5)),
-      fuse: 2.3
-    });
+    nades.push({ mesh, vel: toss.vel, fuse: 2.3 });
   }
 
   function updateGrenades(dt) {
@@ -1059,6 +1299,11 @@ BZ.game = (function () {
         if (Math.abs(n.vel.y) > 1) BZ.audio.bounce();
         n.vel.y *= -.38;
         n.vel.x *= .72; n.vel.z *= .72;
+        // rolling friction so the nade settles where it landed
+        if (Math.abs(n.vel.y) < 1.2) {
+          n.vel.x *= Math.max(0, 1 - 2.2 * dt);
+          n.vel.z *= Math.max(0, 1 - 2.2 * dt);
+        }
       }
       // box bounce
       for (const b of world.colliders) {
@@ -1085,6 +1330,7 @@ BZ.game = (function () {
     const R = C.BALANCE.GRENADE_RADIUS;
     BZ.audio.explosion(player.pos.distanceTo(pos));
     flash(pos, 0xffa040, 6, 26);
+    shockwave(pos);
     emit(pos, new THREE.Vector3(0, 5, 0), 5, 40, 0xffa040, .7, 6, 0);
     emit(pos, new THREE.Vector3(0, 2.5, 0), 7, 26, 0x3a3a3a, 1.1, 2, 0);
     emit(pos, new THREE.Vector3(0, 7, 0), 2.5, 14, 0xffe6a0, .35, 4, 0);
@@ -1098,7 +1344,8 @@ BZ.game = (function () {
         const dmg = C.BALANCE.GRENADE_DAMAGE * (1 - d / R);
         const dead = e.takeDamage(dmg, false) === 'dead';
         e.ping = 4;
-        if (dead) onEnemyKilled(e, false);
+        spawnDamageNum(e.pos.clone().setY(1.6), Math.round(dmg), dead ? 'kill' : '');
+        if (dead) onEnemyKilled(e, false, 'grenade');
       }
     }
     // damage player (reduced, for realism)
@@ -1297,11 +1544,11 @@ BZ.game = (function () {
         if (p.kind === 'hp') {
           if (player.hp >= C.PLAYER.MAX_HP) continue;
           player.hp = Math.min(C.PLAYER.MAX_HP, player.hp + C.BALANCE.PICKUP_HP);
-          BZ.ui.killfeed('+35 FIELD DRESSING', false);
+          BZ.ui.killfeed(BZ.i18n.t('feed.dressing'), false);
         } else {
           if (player.armor >= player.maxArmor) continue;
           player.armor = Math.min(player.maxArmor, player.armor + C.BALANCE.PICKUP_ARMOR);
-          BZ.ui.killfeed('+25 ARMOR PLATE', false);
+          BZ.ui.killfeed(BZ.i18n.t('feed.plate'), false);
         }
         BZ.ui.setVitals(player.hp, C.PLAYER.MAX_HP, player.armor, player.maxArmor);
         BZ.audio.purchase();
@@ -1319,7 +1566,7 @@ BZ.game = (function () {
     match.time += dt;
     if (m.timeLimit) {
       match.timeLeft -= dt;
-      if (match.timeLeft <= 0) { failMission('The exfil window has closed. The site is overrun.'); return; }
+      if (match.timeLeft <= 0) { failMission(BZ.i18n.t('fail.overrun')); return; }
     }
 
     // wave spawning
@@ -1339,25 +1586,32 @@ BZ.game = (function () {
     if (match.mode === 'combat') {
       const alive = enemies.filter(e => e.alive).length;
       const remaining = match.enemiesTotal - match.kills;
-      BZ.ui.setObjective(m.objective + '  ·  ' + Math.max(0, remaining) + ' LEFT');
+      if (m.endless) {
+        BZ.ui.setObjective(BZ.i18n.t('objLeft', {
+          obj: BZ.i18n.t('survive') + ' · ' + BZ.i18n.t('wave') + ' ' + match.wave,
+          n: Math.max(0, remaining)
+        }));
+      } else {
+        BZ.ui.setObjective(BZ.i18n.t('objLeft', { obj: BZ.i18n.mf(m, 'objective'), n: Math.max(0, remaining) }));
+      }
       if (match.spawnQueue <= 0 && alive === 0) {
-        if (match.wave < m.waves.length) {
+        if (m.endless || match.wave < m.waves.length) {
           nextWave();
         } else {
           match.mode = 'extraction';
           extraction.active = true;
           extraction.light.intensity = 2.4;
-          BZ.ui.setObjective(m.extraction);
-          BZ.ui.waveBanner('EXFIL ENABLED');
+          BZ.ui.setObjective(BZ.i18n.mf(m, 'extraction'));
+          BZ.ui.waveBanner(BZ.i18n.t('exfilEnabled'));
           BZ.audio.objective();
-          BZ.ui.killfeed('EXFIL BEACON ACTIVE — MOVE TO THE PAD', false);
+          BZ.ui.killfeed(BZ.i18n.t('feed.exfil'), false);
         }
       }
     } else if (match.mode === 'extraction') {
       extraction.beam.material.opacity = .14 + Math.sin(match.time * 3) * .06;
       const d = player.pos.distanceTo(extraction.pos);
       if (d < 4 && player.alive) {
-        BZ.ui.showInteract(true, BZ.controls.isTouch ? 'EXFILTRATING…' : 'HOLD POSITION — EXFILTRATING');
+        BZ.ui.showInteract(true, BZ.i18n.t(BZ.controls.isTouch ? 'interact.exfil' : 'interact.hold'));
         match.interactT += dt;
         if (match.interactT > 1.4) { BZ.ui.showInteract(false); completeMission(); }
       } else {
@@ -1432,8 +1686,8 @@ BZ.game = (function () {
       if (lightningT <= 0) {
         lightningT = rand(7, 20);
         moonLight.intensity = 3.2;
-        setTimeout(() => moonLight.intensity = .85, 90);
-        setTimeout(() => { moonLight.intensity = 2.2; setTimeout(() => moonLight.intensity = .85, 70); }, 160);
+        setTimeout(() => moonLight.intensity = .98, 90);
+        setTimeout(() => { moonLight.intensity = 2.2; setTimeout(() => moonLight.intensity = .98, 70); }, 160);
         setTimeout(() => BZ.audio.thunder(), rand(300, 1400));
       }
     }
@@ -1514,8 +1768,13 @@ BZ.game = (function () {
      MAIN LOOP
      ============================================================ */
   let hudBoardT = 0;
+  let timeScale = 1, slowmoT = 0;
   function loop() {
-    const dt = Math.min(clock.getDelta(), .05);
+    const rdt = Math.min(clock.getDelta(), .05);
+    // kill slow-motion: ease back toward real time
+    slowmoT = Math.max(0, slowmoT - rdt);
+    if (slowmoT <= 0) timeScale += (1 - timeScale) * Math.min(1, rdt * 5);
+    const dt = rdt * timeScale;
     const now = performance.now() / 1000;
 
     if (state === 'playing') {
@@ -1524,12 +1783,14 @@ BZ.game = (function () {
       updateGrenades(dt);
       updatePickups(dt);
       updateMatch(dt);
+      if (nadeAiming) updateNadePreview();
     } else if (state === 'dead' || state === 'paused') {
       // world stays visible behind dialogs; hostiles advance only while you're down
       if (state === 'dead') updateEnemies(dt);
       updateParticles(dt);
       updateTracers(dt);
       updateFlashes(dt);
+      updateShocks(dt);
       updateRain(dt);
       updateWeather(dt);
       renderer.render(scene, camera);
@@ -1541,6 +1802,7 @@ BZ.game = (function () {
     updateParticles(dt);
     updateTracers(dt);
     updateFlashes(dt);
+    updateShocks(dt);
     updateRain(dt);
     updateWeather(dt);
 
