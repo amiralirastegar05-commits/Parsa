@@ -87,6 +87,7 @@ BZ.store = {
       },
       settings: {
         quality: 'high',
+        language: 'fa',
         sens: 0.55,
         invertY: false,
         volMaster: 0.8,
@@ -96,7 +97,8 @@ BZ.store = {
         fov: 75,
         showHints: true
       },
-      stats: { kills: 0, deaths: 0, shots: 0, hits: 0, headshots: 0, matches: 0, bestScore: 0, bestRank: 0, coinsEarned: 0, playtime: 0 },
+      stats: { kills: 0, deaths: 0, shots: 0, hits: 0, headshots: 0, grenadeKills: 0, matches: 0, bestScore: 0, bestRank: 0, bestWave: 0, coinsEarned: 0, playtime: 0 },
+      achievements: {},
       board: null
     };
   },

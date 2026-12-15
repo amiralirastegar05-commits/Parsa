@@ -1,12 +1,15 @@
 /* ============================================================
    BLACKSITE: ZERO — ui.js
    All DOM wiring: menus, armory, settings, HUD, minimap,
-   leaderboard, results. Every visible button is functional.
+   leaderboard, results, achievements. Every visible button is
+   functional. Strings localized via BZ.i18n (fa/en).
    ============================================================ */
 window.BZ = window.BZ || {};
 
 BZ.ui = (function () {
   const $ = (id) => document.getElementById(id);
+  const T = (k, v) => BZ.i18n.t(k, v);
+  const L = (o) => BZ.i18n.item(o);
   const U = {};
   let shopTab = 'weapons';
   let els = {};
@@ -32,6 +35,20 @@ BZ.ui = (function () {
     setTimeout(() => t.remove(), 3000);
   };
 
+  /* image with graceful procedural fallback */
+  function imgEl(src, fallbackFn, cls) {
+    const img = new Image();
+    if (cls) img.className = cls;
+    img.alt = '';
+    img.onerror = () => {
+      if (!fallbackFn) return;
+      const c = fallbackFn();
+      if (img.parentNode) img.parentNode.replaceChild(c, img);
+    };
+    img.src = src;
+    return img;
+  }
+
   /* ================= init ================= */
   U.init = function () {
     els = {
@@ -46,9 +63,19 @@ BZ.ui = (function () {
 
     // menu nav
     $('btn-deploy').addEventListener('click', () => { BZ.audio.ui(); BZ.game.navigate('missions'); });
+    $('btn-endless').addEventListener('click', () => { BZ.audio.ui(); U.renderBriefing(99); });
     $('btn-armory').addEventListener('click', () => { BZ.audio.ui(); BZ.game.navigate('armory'); });
     $('btn-lb').addEventListener('click', () => { BZ.audio.ui(); BZ.game.navigate('leaderboard'); });
     $('btn-settings').addEventListener('click', () => { BZ.audio.ui(); BZ.game.navigate('settings'); });
+
+    // language quick toggle
+    const langBtn = $('btn-lang');
+    if (langBtn) {
+      langBtn.addEventListener('click', () => {
+        BZ.audio.ui();
+        BZ.i18n.setLang(BZ.i18n.lang === 'fa' ? 'en' : 'fa');
+      });
+    }
 
     // generic back buttons
     document.querySelectorAll('.back-btn, [data-back]').forEach(b => {
@@ -92,6 +119,22 @@ BZ.ui = (function () {
     document.querySelectorAll('.btn, .tab, .mission-card').forEach(b => {
       b.addEventListener('mouseenter', () => BZ.audio.ui('hover'));
     });
+
+    BZ.ach.checkOwned();
+  };
+
+  /* ================= language ================= */
+  U.applyLang = function () {
+    BZ.i18n.applyStatic();
+    const vis = (id) => { const el = $('screen-' + id); return el && el.classList.contains('visible'); };
+    if (vis('menu')) U.updateMenu();
+    if (vis('missions')) U.renderMissions();
+    if (vis('briefing') && U.briefMission) U.renderBriefing(U.briefMission, true);
+    if (vis('armory')) U.renderArmory();
+    if (vis('leaderboard')) U.renderLeaderboard();
+    if (vis('settings') && U.syncSettings) U.syncSettings();
+    const lb = $('btn-lang');
+    if (lb) lb.textContent = BZ.i18n.lang === 'fa' ? 'EN' : 'فارسی';
   };
 
   /* ================= menu ================= */
@@ -101,6 +144,8 @@ BZ.ui = (function () {
     $('menu-progress').textContent = Math.min(d.unlockedMission, 6) + '/6';
     $('menu-kills').textContent = d.stats.kills.toLocaleString();
     $('menu-best').textContent = d.stats.bestScore.toLocaleString();
+    const bw = $('menu-bestwave');
+    if (bw) bw.textContent = d.stats.bestWave ? d.stats.bestWave : '—';
   };
 
   /* ================= missions ================= */
@@ -113,45 +158,72 @@ BZ.ui = (function () {
       card.className = 'mission-card' + (m.locked ? ' locked' : '');
       const hostiles = m.waves.reduce((a, b) => a + b, 0);
       card.innerHTML = `
-        <div class="mission-num">MISSION 0${m.id}</div>
+        <div class="mission-num">${T('mission')} 0${m.id}</div>
         ${m.locked ? '<div class="mission-lock"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="9"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>' : ''}
-        <div class="mission-code">${m.code}</div>
-        <div class="mission-name">${m.name}</div>
-        <div class="mission-desc">${m.briefing.split('.')[0]}.</div>
+        <div class="mission-code">${BZ.i18n.mf(m, 'code')}</div>
+        <div class="mission-name">${BZ.i18n.mf(m, 'name')}</div>
+        <div class="mission-desc">${(BZ.i18n.mf(m, 'briefing').split('.')[0] || '')}.</div>
         <div class="mission-foot">
           <span class="mission-reward">◈ ${m.reward.toLocaleString()}</span>
           <span class="mission-status ${m.locked ? '' : m.id < BZ.store.data.unlockedMission ? 'done' : 'open'}">
-            ${m.locked ? 'LOCKED' : m.id < BZ.store.data.unlockedMission ? 'COMPLETE ✓' : 'AVAILABLE'}
+            ${m.locked ? T('st.locked') : m.id < BZ.store.data.unlockedMission ? T('st.done') : T('st.open')}
           </span>
         </div>
         <div class="mission-foot" style="margin-top:6px;color:var(--dim)">
-          <span>HOSTILES ${hostiles}</span><span>WAVES ${m.waves.length}</span><span>${m.timeLimit ? 'TIMED ' + fmtTime(m.timeLimit) : 'NO LIMIT'}</span>
+          <span>${T('hostiles')} ${hostiles}</span><span>${T('waves')} ${m.waves.length}</span><span>${m.timeLimit ? T('timed') + ' ' + fmtTime(m.timeLimit) : T('nolimit')}</span>
         </div>`;
-      if (!m.locked) card.addEventListener('click', () => { BZ.audio.ui(); U.renderBriefing(m.id); });
+      if (!m.locked) {
+        card.addEventListener('click', () => { BZ.audio.ui(); U.renderBriefing(m.id); });
+        card.addEventListener('mouseenter', () => BZ.audio.ui('hover'));
+      }
       grid.appendChild(card);
     });
+
+    // endless survival card
+    const me = BZ.missions.endless();
+    if (me) {
+      const card = document.createElement('div');
+      card.className = 'mission-card endless';
+      card.innerHTML = `
+        <div class="mission-num">${T('mission')} ∞</div>
+        <div class="mission-code">${BZ.i18n.mf(me, 'code')}</div>
+        <div class="mission-name">${BZ.i18n.mf(me, 'name')}</div>
+        <div class="mission-desc">${(BZ.i18n.mf(me, 'briefing').split('.')[0] || '')}.</div>
+        <div class="mission-foot">
+          <span class="mission-reward">◈ ∞</span>
+          <span class="mission-status open">${T('st.open')}</span>
+        </div>
+        <div class="mission-foot" style="margin-top:6px;color:var(--dim)">
+          <span>${T('hostiles')} ∞</span><span>${T('waves')} ∞</span><span>${T('nolimit')}</span>
+        </div>`;
+      card.addEventListener('click', () => { BZ.audio.ui(); U.renderBriefing(99); });
+      card.addEventListener('mouseenter', () => BZ.audio.ui('hover'));
+      grid.appendChild(card);
+    }
   };
 
-  U.renderBriefing = function (id) {
+  U.renderBriefing = function (id, keep) {
     const m = BZ.missions.get(id);
     U.briefMission = id;
-    $('brief-code').textContent = m.code;
-    $('brief-name').textContent = m.name;
-    $('brief-text').textContent = m.briefing;
-    $('brief-reward').textContent = m.reward.toLocaleString();
-    $('brief-obj').textContent = m.objective;
-    $('brief-exfil').textContent = m.extraction;
-    $('brief-hostiles').textContent = m.waves.reduce((a, b) => a + b, 0) + ' in ' + m.waves.length + ' waves';
-    const lo = BZ.inventory.equippedWeapons().map(w => w.def.name).join('  ·  ');
-    $('brief-loadout').textContent = lo + '  ·  ' + BZ.inventory.armorTier().name;
-    U.show('briefing');
+    $('brief-code').textContent = BZ.i18n.mf(m, 'code');
+    $('brief-name').textContent = BZ.i18n.mf(m, 'name');
+    $('brief-text').textContent = BZ.i18n.mf(m, 'briefing');
+    $('brief-reward').textContent = m.endless ? '—' : m.reward.toLocaleString();
+    $('brief-obj').textContent = BZ.i18n.mf(m, 'objective');
+    $('brief-exfil').textContent = BZ.i18n.mf(m, 'extraction');
+    $('brief-hostiles').textContent = m.endless
+      ? '∞'
+      : T('wavesSummary', { n: m.waves.reduce((a, b) => a + b, 0), w: m.waves.length });
+    const lo = BZ.inventory.equippedWeapons().map(w => L(w.def)).join('  ·  ');
+    $('brief-loadout').textContent = lo + '  ·  ' + L(BZ.inventory.armorTier());
+    if (!keep) U.show('briefing');
   };
 
   /* ================= armory ================= */
   function statChips(def) {
-    return `<span class="mini-stat">DMG ${def.dmg}${def.pellets > 1 ? '×' + def.pellets : ''}</span>
-      <span class="mini-stat">RPM ${def.rpm}</span><span class="mini-stat">MAG ${def.mag}</span>
-      <span class="mini-stat">RNG ${def.range}m</span>`;
+    return `<span class="mini-stat">${T('s.dmg')} ${def.dmg}${def.pellets > 1 ? '×' + def.pellets : ''}</span>
+      <span class="mini-stat">${T('s.rpm')} ${def.rpm}</span><span class="mini-stat">${T('s.mag')} ${def.mag}</span>
+      <span class="mini-stat">${T('s.rng')} ${def.range}m</span>`;
   }
 
   function weaponIconCanvas(wid, cols, w, h) {
@@ -218,8 +290,8 @@ BZ.ui = (function () {
     const list = $('shop-list');
     list.innerHTML = '';
     const mk = (html) => { const d = document.createElement('div'); d.className = 'shop-item'; d.innerHTML = html; list.appendChild(d); return d; };
-    const buyBtn = (price, owned, label) => owned
-      ? '<span class="owned-tag">OWNED</span>'
+    const buyBtn = (price, owned) => owned
+      ? `<span class="owned-tag">${T('owned')}</span>`
       : `<button class="btn-buy" ${inv.canAfford(price) ? '' : 'disabled'}>◈ ${price.toLocaleString()}</button>`;
 
     if (shopTab === 'weapons') {
@@ -229,22 +301,24 @@ BZ.ui = (function () {
         const el = mk(`
           <div class="shop-icon"></div>
           <div class="shop-body">
-            <div class="shop-name">${w.name}</div>
-            <div class="shop-cls">${w.cls}</div>
-            <div class="shop-desc">${w.desc}</div>
+            <div class="shop-name">${L(w)}</div>
+            <div class="shop-cls">${BZ.i18n.cls(w.cls)}</div>
+            <div class="shop-desc">${BZ.i18n.desc(w)}</div>
             <div class="shop-stats">${statChips(w)}</div>
             <div class="shop-actions">
               ${buyBtn(w.price, owned)}
-              ${owned && !eq ? '<button class="btn-equip">EQUIP</button>' : ''}
-              ${eq ? '<span class="owned-tag">EQUIPPED</span>' : ''}
+              ${owned && !eq ? `<button class="btn-equip">${T('equip')}</button>` : ''}
+              ${eq ? `<span class="owned-tag">${T('equipped')}</span>` : ''}
             </div>
           </div>`);
-        el.querySelector('.shop-icon').appendChild(weaponIconCanvas(w.id, BZ.weapons.skinColors(w.id)));
+        el.querySelector('.shop-icon').appendChild(
+          imgEl(w.img, () => weaponIconCanvas(w.id, BZ.weapons.skinColors(w.id))));
         if (eq) el.classList.add('equipped');
         const buy = el.querySelector('.btn-buy');
         if (buy) buy.addEventListener('click', () => {
           const r = inv.buyWeapon(w.id);
-          r.ok ? (BZ.audio.purchase(), U.toast(w.name + ' ACQUIRED', 'ok')) : (BZ.audio.denied(), U.toast(r.reason, 'err'));
+          r.ok ? (BZ.audio.purchase(), U.toast(T('toast.acquire', { name: L(w) }), 'ok'), BZ.ach.checkOwned())
+            : (BZ.audio.denied(), U.toast(BZ.i18n.reason(r.reason, r.extra), 'err'));
           U.renderArmory();
         });
         const eqB = el.querySelector('.btn-equip');
@@ -252,7 +326,7 @@ BZ.ui = (function () {
       });
     } else if (shopTab === 'skins') {
       const ownedWeapons = BZ.WEAPONS.filter(w => inv.ownsWeapon(w.id));
-      if (!ownedWeapons.length) list.innerHTML = '<div class="lb-empty">NO WEAPONS OWNED</div>';
+      if (!ownedWeapons.length) list.innerHTML = `<div class="lb-empty">${T('owned')} —</div>`;
       ownedWeapons.forEach(w => {
         inv.ownedSkinsFor(w.id).forEach(s => {
           const owned = inv.currentSkinId(w.id) === s.id;
@@ -260,18 +334,19 @@ BZ.ui = (function () {
           const el = mk(`
             <div class="shop-icon"><div class="skin-swatch" style="background:linear-gradient(135deg,${hex(s.cols[0])},${hex(s.cols[1])} 55%,${hex(s.cols[2])})"></div></div>
             <div class="shop-body">
-              <div class="shop-name">${s.name}</div>
-              <div class="shop-cls">${w.name} FINISH</div>
+              <div class="shop-name">${L(s)}</div>
+              <div class="shop-cls">${T('skin.finish', { weapon: L(w) })}</div>
               <div class="shop-actions">
-                ${owned || isFree ? '<span class="owned-tag">' + (owned ? 'APPLIED' : 'FREE') + '</span>' : buyBtn(s.price, false)}
-                ${owned && !isAppliedSkin(w.id, s.id) ? '<button class="btn-equip">APPLY</button>' : ''}
-                ${isAppliedSkin(w.id, s.id) ? '<span class="owned-tag">IN USE</span>' : ''}
+                ${owned || isFree ? `<span class="owned-tag">${owned ? T('applied') : T('free')}</span>` : buyBtn(s.price, false)}
+                ${owned && !isAppliedSkin(w.id, s.id) ? `<button class="btn-equip">${T('apply')}</button>` : ''}
+                ${isAppliedSkin(w.id, s.id) ? `<span class="owned-tag">${T('inuse')}</span>` : ''}
               </div>
             </div>`);
           const buy = el.querySelector('.btn-buy');
           if (buy) buy.addEventListener('click', () => {
             const r = inv.buySkin(s.id);
-            r.ok ? (BZ.audio.purchase(), U.toast(s.name + ' APPLIED TO ' + w.name, 'ok')) : (BZ.audio.denied(), U.toast(r.reason, 'err'));
+            r.ok ? (BZ.audio.purchase(), U.toast(T('toast.skinApplied', { skin: L(s), weapon: L(w) }), 'ok'))
+              : (BZ.audio.denied(), U.toast(BZ.i18n.reason(r.reason, r.extra), 'err'));
             U.renderArmory();
           });
           const ap = el.querySelector('.btn-equip');
@@ -283,23 +358,25 @@ BZ.ui = (function () {
         const owned = inv.ownsCharacter(c.id);
         const eq = inv.d.equipped.character === c.id;
         const el = mk(`
-          <div class="shop-icon"></div>
+          <div class="shop-icon portrait"></div>
           <div class="shop-body">
-            <div class="shop-name">${c.name}</div>
-            <div class="shop-cls">OPERATOR KIT</div>
-            <div class="shop-desc">${c.desc}</div>
+            <div class="shop-name">${L(c)}</div>
+            <div class="shop-cls">${T('op.kit')}</div>
+            <div class="shop-desc">${BZ.i18n.desc(c)}</div>
             <div class="shop-actions">
               ${buyBtn(c.price, owned)}
-              ${owned && !eq ? '<button class="btn-equip">DEPLOY</button>' : ''}
-              ${eq ? '<span class="owned-tag">ACTIVE</span>' : ''}
+              ${owned && !eq ? `<button class="btn-equip">${T('equip')}</button>` : ''}
+              ${eq ? `<span class="owned-tag">${T('active')}</span>` : ''}
             </div>
           </div>`);
-        el.querySelector('.shop-icon').appendChild(operatorIcon(c.id));
+        el.querySelector('.shop-icon').appendChild(
+          imgEl(c.img, () => operatorIcon(c.id)));
         if (eq) el.classList.add('equipped');
         const buy = el.querySelector('.btn-buy');
         if (buy) buy.addEventListener('click', () => {
           const r = inv.buyCharacter(c.id);
-          r.ok ? (BZ.audio.purchase(), U.toast(c.name + ' RECRUITED', 'ok')) : (BZ.audio.denied(), U.toast(r.reason, 'err'));
+          r.ok ? (BZ.audio.purchase(), U.toast(T('toast.recruit', { name: L(c) }), 'ok'))
+            : (BZ.audio.denied(), U.toast(BZ.i18n.reason(r.reason, r.extra), 'err'));
           U.renderArmory();
         });
         const eqB = el.querySelector('.btn-equip');
@@ -312,18 +389,19 @@ BZ.ui = (function () {
         const el = mk(`
           <div class="shop-icon"></div>
           <div class="shop-body">
-            <div class="shop-name">${a.name}</div>
-            <div class="shop-cls">PROTECTION TIER</div>
-            <div class="shop-desc">${a.desc}</div>
-            <div class="shop-stats"><span class="mini-stat">ARMOR ${a.armor}</span></div>
-            <div class="shop-actions">${cur ? '<span class="owned-tag">EQUIPPED</span>' : owned ? '<span class="owned-tag">SURPASSED</span>' : buyBtn(a.price, false)}</div>
+            <div class="shop-name">${L(a)}</div>
+            <div class="shop-cls">${T('armor.tier')}</div>
+            <div class="shop-desc">${BZ.i18n.desc(a)}</div>
+            <div class="shop-stats"><span class="mini-stat">${T('armor')} ${a.armor}</span></div>
+            <div class="shop-actions">${cur ? `<span class="owned-tag">${T('equipped')}</span>` : owned ? `<span class="owned-tag">${T('surpassed')}</span>` : buyBtn(a.price, false)}</div>
           </div>`);
         el.querySelector('.shop-icon').appendChild(armorIcon(a.armor));
         if (cur) el.classList.add('equipped');
         const buy = el.querySelector('.btn-buy');
         if (buy) buy.addEventListener('click', () => {
           const r = inv.buyArmor(a.id);
-          r.ok ? (BZ.audio.purchase(), U.toast(a.name + ' FITTED', 'ok')) : (BZ.audio.denied(), U.toast(r.reason, 'err'));
+          r.ok ? (BZ.audio.purchase(), U.toast(T('toast.fit', { name: L(a) }), 'ok'))
+            : (BZ.audio.denied(), U.toast(BZ.i18n.reason(r.reason, r.extra), 'err'));
           U.renderArmory();
         });
       });
@@ -334,17 +412,18 @@ BZ.ui = (function () {
         const el = mk(`
           <div class="shop-icon"></div>
           <div class="shop-body">
-            <div class="shop-name">${g.name}</div>
-            <div class="shop-cls">FIELD EQUIPMENT</div>
-            <div class="shop-desc">${g.desc}${locked ? ' <b style="color:var(--red)">REQUIRES ' + BZ.GEAR.find(x => x.id === g.req).name + '</b>' : ''}</div>
-            <div class="shop-actions">${owned ? '<span class="owned-tag">OWNED</span>' : `<button class="btn-buy" ${inv.canAfford(g.price) && !locked ? '' : 'disabled'}>◈ ${g.price.toLocaleString()}</button>`}</div>
+            <div class="shop-name">${L(g)}</div>
+            <div class="shop-cls">${T('gear.class')}</div>
+            <div class="shop-desc">${BZ.i18n.desc(g)}${locked ? ` <b style="color:var(--red)">${T('gear.req', { name: L(BZ.GEAR.find(x => x.id === g.req)) })}</b>` : ''}</div>
+            <div class="shop-actions">${owned ? `<span class="owned-tag">${T('owned')}</span>` : `<button class="btn-buy" ${inv.canAfford(g.price) && !locked ? '' : 'disabled'}>◈ ${g.price.toLocaleString()}</button>`}</div>
           </div>`);
         el.querySelector('.shop-icon').appendChild(gearIcon(g.id));
         if (owned) el.classList.add('equipped');
         const buy = el.querySelector('.btn-buy');
         if (buy) buy.addEventListener('click', () => {
           const r = inv.buyGear(g.id);
-          r.ok ? (BZ.audio.purchase(), U.toast(g.name + ' ISSUED', 'ok')) : (BZ.audio.denied(), U.toast(r.reason, 'err'));
+          r.ok ? (BZ.audio.purchase(), U.toast(T('toast.issue', { name: L(g) }), 'ok'))
+            : (BZ.audio.denied(), U.toast(BZ.i18n.reason(r.reason, r.extra), 'err'));
           U.renderArmory();
         });
       });
@@ -354,18 +433,19 @@ BZ.ui = (function () {
         const el = mk(`
           <div class="shop-icon"></div>
           <div class="shop-body">
-            <div class="shop-name">${s.name}</div>
-            <div class="shop-cls">INVENTORY EXPANSION</div>
-            <div class="shop-desc">${s.desc}</div>
-            <div class="shop-actions">${owned ? '<span class="owned-tag">OWNED</span>' : buyBtn(s.price, false)}
-            ${owned ? '<button class="btn-equip">ASSIGN</button>' : ''}</div>
+            <div class="shop-name">${L(s)}</div>
+            <div class="shop-cls">${T('slots.class')}</div>
+            <div class="shop-desc">${BZ.i18n.desc(s)}</div>
+            <div class="shop-actions">${owned ? `<span class="owned-tag">${T('owned')}</span>` : buyBtn(s.price, false)}
+            ${owned ? `<button class="btn-equip">${T('assign')}</button>` : ''}</div>
           </div>`);
         el.querySelector('.shop-icon').appendChild(gearIcon('slot3'));
         if (owned) el.classList.add('equipped');
         const buy = el.querySelector('.btn-buy');
         if (buy) buy.addEventListener('click', () => {
           const r = inv.buySlot(s.id);
-          r.ok ? (BZ.audio.purchase(), U.toast('LOADOUT SLOT III UNLOCKED', 'ok')) : (BZ.audio.denied(), U.toast(r.reason, 'err'));
+          r.ok ? (BZ.audio.purchase(), U.toast(T('toast.slot3'), 'ok'))
+            : (BZ.audio.denied(), U.toast(BZ.i18n.reason(r.reason, r.extra), 'err'));
           U.renderArmory();
         });
         const as = el.querySelector('.btn-equip');
@@ -375,10 +455,10 @@ BZ.ui = (function () {
           const candidate = BZ.WEAPONS.find(w =>
             w.cls !== 'PISTOL' && inv2.ownsWeapon(w.id) &&
             w.id !== inv2.d.equipped.primary && w.id !== inv2.d.equipped.extra);
-          if (!candidate) { BZ.audio.denied(); U.toast('NO SPARE PRIMARY OWNED — BUY ONE FIRST', 'err'); return; }
+          if (!candidate) { BZ.audio.denied(); U.toast(T('toast.noSpare'), 'err'); return; }
           inv2.equipWeapon('extra', candidate.id);
           BZ.audio.ui();
-          U.toast(candidate.name + ' → SLOT III', 'ok');
+          U.toast(L(candidate) + ' → ' + T('slot.extra'), 'ok');
           U.renderArmory();
         });
       });
@@ -406,7 +486,7 @@ BZ.ui = (function () {
     function applyEquip(slot, id) {
       inv.equipWeapon(slot, id);
       BZ.audio.ui();
-      U.toast(BZ.weapons.get(id).name + ' → ' + slot.toUpperCase(), 'ok');
+      U.toast(T('toast.equip', { name: L(BZ.weapons.get(id)), slot: T('slot.' + slot) }), 'ok');
       U.renderArmory();
     }
   }
@@ -415,10 +495,10 @@ BZ.ui = (function () {
     const lo = BZ.inventory.equippedWeapons();
     const mods = BZ.weapons.modifiers();
     $('armory-loadout').innerHTML =
-      '<span>ACTIVE LOADOUT:</span>' +
-      lo.map((w, i) => `<span><b>[${i + 1}]</b> ${w.def.name}</span>`).join('') +
-      `<span><b>ARMOR</b> ${BZ.inventory.armorTier().name} (+${BZ.inventory.armorTier().armor})</span>` +
-      `<span><b>FRAGS</b> ×${mods.grenadeCap}</span>`;
+      `<span>${T('loadout')}</span>` +
+      lo.map((w, i) => `<span><b>[${i + 1}]</b> ${L(w.def)}</span>`).join('') +
+      `<span><b>${T('armor')}</b> ${L(BZ.inventory.armorTier())} (+${BZ.inventory.armorTier().armor})</span>` +
+      `<span><b>${T('frags')}</b> ×${mods.grenadeCap}</span>`;
   }
 
   const hex = (n) => '#' + n.toString(16).padStart(6, '0');
@@ -463,18 +543,27 @@ BZ.ui = (function () {
     const s = BZ.store.data.stats;
     const kd = s.deaths ? (s.kills / s.deaths).toFixed(2) : s.kills.toFixed(0);
     const acc = s.shots ? Math.round(s.hits / s.shots * 100) : 0;
-    $('lb-career').innerHTML = `<h3>SERVICE RECORD</h3><div class="career-grid">
-      <div class="career-cell"><div class="k">ELIMINATIONS</div><div class="v">${s.kills}</div></div>
-      <div class="career-cell"><div class="k">DEATHS</div><div class="v">${s.deaths}</div></div>
-      <div class="career-cell"><div class="k">K/D RATIO</div><div class="v">${kd}</div></div>
-      <div class="career-cell"><div class="k">ACCURACY</div><div class="v">${acc}%</div></div>
-      <div class="career-cell"><div class="k">OPERATIONS</div><div class="v">${s.matches}</div></div>
-      <div class="career-cell"><div class="k">BEST SCORE</div><div class="v gold">${s.bestScore}</div></div>
-      <div class="career-cell"><div class="k">BEST RANK</div><div class="v gold">${s.bestRank ? '#' + s.bestRank : '—'}</div></div>
-      <div class="career-cell"><div class="k">COINS EARNED</div><div class="v gold">${s.coinsEarned.toLocaleString()}</div></div>
+    $('lb-career').innerHTML = `<h3>${T('lb.career')}</h3><div class="career-grid">
+      <div class="career-cell"><div class="k">${T('career.kills')}</div><div class="v">${s.kills}</div></div>
+      <div class="career-cell"><div class="k">${T('career.deaths')}</div><div class="v">${s.deaths}</div></div>
+      <div class="career-cell"><div class="k">${T('career.kd')}</div><div class="v">${kd}</div></div>
+      <div class="career-cell"><div class="k">${T('career.acc')}</div><div class="v">${acc}%</div></div>
+      <div class="career-cell"><div class="k">${T('career.ops')}</div><div class="v">${s.matches}</div></div>
+      <div class="career-cell"><div class="k">${T('career.best')}</div><div class="v gold">${s.bestScore}</div></div>
+      <div class="career-cell"><div class="k">${T('career.rank')}</div><div class="v gold">${s.bestRank ? '#' + s.bestRank : '—'}</div></div>
+      <div class="career-cell"><div class="k">${T('career.coins')}</div><div class="v gold">${s.coinsEarned.toLocaleString()}</div></div>
     </div>`;
     const last = BZ.leaderboard.lastResult();
-    $('lb-last-body').innerHTML = last ? boardHTML(last.board, true) : '<div class="lb-empty">NO OPERATIONS ON RECORD.<br>DEPLOY TO ESTABLISH STANDING.</div>';
+    $('lb-last-body').innerHTML = last ? boardHTML(last.board, true) : `<div class="lb-empty">${T('lb.empty')}</div>`;
+
+    // achievements
+    $('lb-achs').innerHTML = `<h3>${T('ach.title')}</h3><div class="ach-grid">` +
+      BZ.ach.defs.map(a => {
+        const on = BZ.ach.has(a.id);
+        const nm = BZ.i18n.lang === 'fa' ? a.nameFa : a.name;
+        const ds = BZ.i18n.lang === 'fa' ? a.descFa : a.desc;
+        return `<div class="ach ${on ? 'on' : ''}"><div class="ico">${a.icon}</div><div><div class="nm">${nm}</div><div class="ds">${ds}</div></div></div>`;
+      }).join('') + '</div>';
   };
 
   function boardHTML(board, full) {
@@ -482,8 +571,8 @@ BZ.ui = (function () {
       <div class="lb-row ${e.isPlayer ? 'you' : ''}">
         <span class="lb-rank r${e.rank}">#${e.rank}</span>
         <img src="${e.avatar}" alt="">
-        <span class="lb-name">${e.name}</span>
-        <span class="lb-kills">${e.kills} ELI</span>
+        <span class="lb-name">${e.isPlayer ? T('you') : e.name}</span>
+        <span class="lb-kills">${e.kills} ${T('eli')}</span>
         <span class="lb-score">${e.score.toLocaleString()}</span>
       </div>`).join('');
   }
@@ -493,7 +582,7 @@ BZ.ui = (function () {
     els.board.innerHTML = board.map(e => `
       <div class="lb-row ${e.isPlayer ? 'you' : ''}">
         <span class="lb-rank r${e.rank}">#${e.rank}</span><img src="${e.avatar}" alt="">
-        <span class="lb-name">${e.name}</span><span class="lb-kills">${e.kills}</span>
+        <span class="lb-name">${e.isPlayer ? T('you') : e.name}</span><span class="lb-kills">${e.kills}</span>
         <span class="lb-score">${e.score}</span>
       </div>`).join('');
   };
@@ -517,9 +606,10 @@ BZ.ui = (function () {
   };
 
   U.setWeapon = function (def, skin, index, total, names) {
-    els.wpName.textContent = def.name;
+    els.wpName.textContent = L(def);
     els.wpIcon.innerHTML = '';
-    els.wpIcon.appendChild(weaponIconCanvas(def.id, skin.cols, 150, 72));
+    els.wpIcon.appendChild(
+      imgEl(def.img, () => weaponIconCanvas(def.id, skin.cols, 150, 72)));
     els.wpSlots.innerHTML = names.map((n, i) => `<span class="wp-slot ${i === index ? 'on' : ''}">${i + 1} ${n}</span>`).join('');
   };
 
@@ -529,7 +619,7 @@ BZ.ui = (function () {
     els.timer.textContent = fmtTime(Math.max(0, sec));
     els.timer.classList.toggle('low', countdown && sec <= 60);
   };
-  U.setScore = function (n) { els.score.textContent = 'SCORE ' + n.toLocaleString(); };
+  U.setScore = function (n) { els.score.innerHTML = T('hud.score') + ' ' + n.toLocaleString(); };
   U.setObjective = function (t) { els.obj.textContent = t; };
 
   U.setSpread = function (px) { els.cross.style.setProperty('--sp', px.toFixed(1) + 'px'); };
@@ -558,9 +648,23 @@ BZ.ui = (function () {
     U._vt = setTimeout(() => els.vign.style.opacity = 0, 140);
   };
 
+  /* floating damage numbers (extra feature) */
+  U.damageNum = function (x, y, val, kind) {
+    const wrap = $('dmg-nums');
+    if (!wrap) return;
+    const d = document.createElement('div');
+    d.className = 'dmg-num ' + (kind || '');
+    d.textContent = Math.round(val);
+    d.style.left = x + 'px';
+    d.style.top = y + 'px';
+    wrap.appendChild(d);
+    while (wrap.children.length > 26) wrap.firstChild.remove();
+    setTimeout(() => d.remove(), 900);
+  };
+
   U.showReload = function (on) { els.reload.classList.toggle('visible', on); };
   U.showInteract = function (on, label) {
-    els.tip.textContent = label || 'PRESS E — EXFILTRATE';
+    els.tip.textContent = label || T('hud.interact');
     els.tip.classList.toggle('visible', on);
   };
   U.waveBanner = function (text) {
@@ -641,27 +745,29 @@ BZ.ui = (function () {
   function dstat(k, v) { return `<div class="dstat"><div class="k">${k}</div><div class="v">${v}</div></div>`; }
 
   U.renderPause = function (st) {
-    $('pause-stats').innerHTML = dstat('ELIMINATIONS', st.kills) + dstat('SCORE', st.score.toLocaleString()) + dstat('TIME', fmtTime(st.time));
+    $('pause-stats').innerHTML = dstat(T('dstat.elims'), st.kills) + dstat(T('dstat.score'), st.score.toLocaleString()) + dstat(T('dstat.time'), fmtTime(st.time));
   };
 
   U.renderDeath = function (st) {
     $('death-stats').innerHTML =
-      dstat('ELIMINATIONS', st.kills) + dstat('SCORE', st.score.toLocaleString()) + dstat('TIME', fmtTime(st.time)) +
-      dstat('ACCURACY', st.acc + '%') + dstat('HEADSHOTS', st.headshots) + dstat('WAVE', st.wave);
+      dstat(T('dstat.elims'), st.kills) + dstat(T('dstat.score'), st.score.toLocaleString()) + dstat(T('dstat.time'), fmtTime(st.time)) +
+      dstat(T('dstat.acc'), st.acc + '%') + dstat(T('dstat.headshots'), st.headshots) + dstat(T('dstat.wave'), st.wave);
   };
 
   U.renderResults = function (r) {
-    $('result-rank').textContent = `FINAL RANK  #${r.rank} OF ${r.board.length} OPERATIVES`;
+    $('result-rank').textContent = T('results.rank', { rank: r.rank, n: r.board.length });
     $('result-grid').innerHTML =
-      dstat('ELIMINATIONS', r.kills) + dstat('HEADSHOTS', r.headshots) + dstat('ACCURACY', r.acc + '%') +
-      dstat('TIME', fmtTime(r.time)) + dstat('DEATHS', r.deaths) + dstat('FINAL SCORE', r.score.toLocaleString());
+      dstat(T('dstat.elims'), r.kills) + dstat(T('dstat.headshots'), r.headshots) + dstat(T('dstat.acc'), r.acc + '%') +
+      dstat(T('dstat.time'), fmtTime(r.time)) + dstat(T('dstat.deaths'), r.deaths) + dstat(T('dstat.final'), r.score.toLocaleString());
     $('result-rewards').innerHTML =
-      `<span class="reward-chip">MISSION +${r.rewards.mission}</span>` +
-      `<span class="reward-chip">ELIMINATIONS +${r.rewards.kills}</span>` +
-      `<span class="reward-chip">ACCURACY +${r.rewards.acc}</span>` +
-      (r.rewards.rankBonus ? `<span class="reward-chip">RANK BONUS +${r.rewards.rankBonus}</span>` : '') +
-      `<span class="reward-chip total">TOTAL ◈ ${r.rewards.total.toLocaleString()}</span>`;
-    $('result-unlock').textContent = r.unlockedNew ? '▸ NEW OPERATION UNLOCKED: ' + r.unlockedName : (r.completedAll ? '▸ CAMPAIGN COMPLETE — ALL OPERATIONS CLEARED' : '');
+      `<span class="reward-chip">${T('rw.mission')} +${r.rewards.mission}</span>` +
+      `<span class="reward-chip">${T('rw.kills')} +${r.rewards.kills}</span>` +
+      `<span class="reward-chip">${T('rw.acc')} +${r.rewards.acc}</span>` +
+      (r.rewards.rankBonus ? `<span class="reward-chip">${T('rw.rank')} +${r.rewards.rankBonus}</span>` : '') +
+      `<span class="reward-chip total">${T('rw.total')} ◈ ${r.rewards.total.toLocaleString()}</span>`;
+    $('result-unlock').textContent = r.unlockedNew
+      ? T('results.unlock', { name: r.unlockedName })
+      : (r.completedAll ? T('results.all') : '');
     $('result-board').innerHTML = boardHTML(r.board, true);
   };
 
@@ -672,8 +778,10 @@ BZ.ui = (function () {
     const s = () => BZ.store.data.settings;
     const q = $('set-quality'), fov = $('set-fov'), sens = $('set-sens'), inv = $('set-inverty'), hints = $('set-hints');
     const vm = $('set-vm'), vmu = $('set-vmu'), vs = $('set-vs'), va = $('set-va');
+    const lang = $('set-lang');
 
     U.syncSettings = function () {
+      if (lang) lang.value = BZ.i18n.lang;
       q.value = s().quality;
       fov.value = s().fov; $('fov-val').textContent = s().fov;
       sens.value = s().sens; $('sens-val').textContent = (+s().sens).toFixed(2);
@@ -684,7 +792,11 @@ BZ.ui = (function () {
       va.value = s().volAmb; $('va-val').textContent = Math.round(s().volAmb * 100);
     };
 
-    q.addEventListener('change', () => { s().quality = q.value; BZ.store.save(); BZ.game.applyQuality(); BZ.audio.ui(); U.toast('GRAPHICS: ' + q.value.toUpperCase(), 'ok'); });
+    if (lang) lang.addEventListener('change', () => {
+      BZ.i18n.setLang(lang.value);
+      BZ.audio.ui();
+    });
+    q.addEventListener('change', () => { s().quality = q.value; BZ.store.save(); BZ.game.applyQuality(); BZ.audio.ui(); U.toast(T('toast.graphics', { v: T('q.' + q.value) }), 'ok'); });
     fov.addEventListener('input', () => { s().fov = +fov.value; $('fov-val').textContent = fov.value; BZ.store.save(); BZ.game.setFov(); });
     sens.addEventListener('input', () => { s().sens = +sens.value; $('sens-val').textContent = (+sens.value).toFixed(2); BZ.store.save(); });
     inv.addEventListener('change', () => { s().invertY = inv.checked; BZ.store.save(); BZ.audio.ui(); });
@@ -699,10 +811,12 @@ BZ.ui = (function () {
     va.addEventListener('input', () => { s().volAmb = +va.value; $('va-val').textContent = Math.round(va.value * 100); vols(); });
 
     $('btn-wipe').addEventListener('click', () => {
-      if (confirm('Reset ALL progress, purchases and records?')) {
+      if (confirm(T('set.wipeConfirm'))) {
+        const langKeep = BZ.i18n.lang;
         BZ.store.wipe();
+        BZ.i18n.setLang(langKeep);
         BZ.audio.ui('back');
-        U.toast('ALL DATA RESET', 'err');
+        U.toast(T('toast.wipe'), 'err');
         U.syncSettings();
         U.updateMenu();
         BZ.game.navigate('menu');

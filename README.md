@@ -20,19 +20,22 @@ No Node.js, PHP, Python or custom backend is required at runtime.
 
 ```
 /
-├── index.html        # entry point — all screens + HUD DOM
-├── style.css         # tactical military UI theme
-├── game.js           # engine: world, player, weapons, match flow
+├── index.html        # entry point — all screens + HUD DOM (fa/en, RTL-aware)
+├── style.css         # tactical military UI theme + Persian/RTL styles
+├── game.js           # engine: world, player, weapons, grenades, match flow
 ├── config.js         # constants, balance, graphics presets, save system
+├── i18n.js           # Persian/English localization (persisted language toggle)
 ├── assets.js         # procedural textures + low-poly model builders
 ├── audio.js          # 100% synthesized Web Audio sound engine
 ├── controls.js       # keyboard/mouse (pointer lock) + touch controls
 ├── inventory.js      # purchases, loadout, persistence
-├── missions.js       # 6-mission campaign with unlock progression
+├── missions.js       # 6-mission campaign + endless survival mode
+├── achievements.js   # persistent achievement unlocks
 ├── leaderboard.js    # live simulated theater rankings (offline AI)
 ├── enemies.js        # hostile AI (patrol/alert/combat, LOS, burst fire)
-├── weapons.js        # weapon defs, skins, armor, gear catalog
-├── ui.js             # menus, armory, HUD, minimap, results
+├── weapons.js        # weapon defs, skins, operators, armor, gear catalog
+├── ui.js             # menus, armory, HUD, minimap, results, achievements
+├── assets/img/       # generated weapon renders + operator portraits (PNG)
 ├── three.min.js      # vendored three.js r147 (UMD)
 ├── manifest.json
 ├── README.md
@@ -41,8 +44,12 @@ No Node.js, PHP, Python or custom backend is required at runtime.
 
 ## Game Systems
 
+- **Persian / English UI** — full fa/en localization with RTL layout, Vazirmatn font, and a persisted language toggle (menu button + settings).
 - **Campaign** — 6 operations; completing one unlocks the next. Progress auto-saves.
-- **Combat** — hitscan ballistics with spread/recoil, headshots, tracers, grenades with bounce physics and radial damage, armor absorption, health/armor pickups.
+- **Survival mode** — endless enemy waves with escalating HP/damage/accuracy/speed; best wave is recorded.
+- **Achievements** — 8 persistent unlocks (first blood, headshots, grenade kills, no-death run, wave 10, campaign completion…).
+- **Combat** — hitscan ballistics with spread/recoil, headshots, tracers, floating damage numbers, kill slow-motion, armor absorption, health/armor pickups.
+- **Grenades** — thrown exactly where the crosshair points (ballistic arc solver), with a hold-to-preview trajectory (hold `G`, release to throw), bounce physics and radial damage.
 - **Enemy AI** — patrol, alert propagation, line-of-sight raycasts, range holding, strafing, burst fire with accuracy falloff, hit reactions, death animations.
 - **Armory** — weapons, weapon skins, operators, armor tiers, field equipment and inventory slot expansions. Every purchase updates and saves the inventory. Prices balanced against mission rewards.
 - **Death & Respawn** — professional elimination screen with live stats; respawn validates clear spawn locations (never inside obstacles) with a score penalty.
@@ -62,14 +69,14 @@ No Node.js, PHP, Python or custom backend is required at runtime.
 | Space | Jump | ▲ btn | Jump |
 | C / Ctrl | Crouch | ▼ btn | Crouch |
 | R | Reload | R btn | Reload |
-| G | Frag grenade | grenade btn | Frag |
+| G (hold) | Aim grenade arc — release to throw | grenade btn (hold) | Aim / throw |
 | 1–3 / wheel | Weapons | swap btn | Weapons |
 | Tab (hold) | Rankings | bars btn | Rankings |
 | P / Esc | Pause | ❚❚ btn | Pause |
 
 ## Notes
 
-- All textures, models and audio are generated procedurally at runtime — the repo has zero binary assets (aside from the vendored three.js).
+- All 3D textures, models and audio are generated procedurally at runtime; the only binary assets are the generated 2D UI art in `assets/img/` (weapon renders, operator portraits) and the vendored three.js.
 - Save data (progress, purchases, records, settings) persists in `localStorage`.
 - Rankings are **AI-simulated** for the single-player theater; no network multiplayer is implemented or claimed.
 
