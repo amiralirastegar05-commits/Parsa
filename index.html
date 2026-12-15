@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#05070e">
+<title>BLACKSITE: ZERO — Tactical FPS</title>
+<meta name="description" content="BLACKSITE: ZERO — a tactical first-person military shooter. Infiltrate, eliminate, extract.">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 2 30 28 2 28Z' fill='none' stroke='%23c9a23a' stroke-width='2.5'/><path d='M16 9v14' stroke='%23c9a23a' stroke-width='2.5'/></svg>">
+</head>
+<body>
+
+<canvas id="gl"></canvas>
+
+<!-- ============ LOADING ============ -->
+<div id="screen-loading" class="screen visible">
+  <div class="load-inner">
+    <div class="emblem-mark"></div>
+    <h1 class="load-title">BLACKSITE<span>: ZERO</span></h1>
+    <div class="load-bar"><div id="load-fill"></div></div>
+    <div id="load-text" class="load-text">ESTABLISHING UPLINK…</div>
+  </div>
+</div>
+
+<!-- ============ MAIN MENU ============ -->
+<div id="screen-menu" class="screen">
+  <div class="menu-left">
+    <div class="emblem-mark small"></div>
+    <h1 class="game-title">BLACKSITE<span>: ZERO</span></h1>
+    <p class="game-tag">TACTICAL OPERATIONS // NIGHT THEATER</p>
+    <nav class="menu-nav">
+      <button id="btn-deploy" class="btn btn-primary">DEPLOY</button>
+      <button id="btn-armory" class="btn">ARMORY</button>
+      <button id="btn-lb" class="btn">RANKINGS</button>
+      <button id="btn-settings" class="btn">SETTINGS</button>
+    </nav>
+    <div class="menu-foot">
+      <span>v1.0.0</span><span class="dim">OFFLINE OPS NETWORK — SIMULATED THEATER</span>
+    </div>
+  </div>
+  <div class="menu-right">
+    <div class="stat-card"><div class="stat-label">FUNDS</div><div id="menu-coins" class="stat-value gold">0</div></div>
+    <div class="stat-card"><div class="stat-label">CAMPAIGN</div><div id="menu-progress" class="stat-value">1/6</div></div>
+    <div class="stat-card"><div class="stat-label">ELIMINATIONS</div><div id="menu-kills" class="stat-value">0</div></div>
+    <div class="stat-card"><div class="stat-label">BEST SCORE</div><div id="menu-best" class="stat-value">0</div></div>
+  </div>
+</div>
+
+<!-- ============ MISSION SELECT ============ -->
+<div id="screen-missions" class="screen">
+  <header class="panel-head">
+    <button class="btn btn-ghost back-btn" data-back="menu">◄ BACK</button>
+    <h2>MISSION SELECT</h2>
+    <div class="head-coins"><span class="coin-ico"></span><span id="missions-coins">0</span></div>
+  </header>
+  <div id="mission-grid" class="mission-grid"></div>
+</div>
+
+<!-- ============ BRIEFING ============ -->
+<div id="screen-briefing" class="screen">
+  <div class="brief-card">
+    <div class="brief-head">
+      <div>
+        <div id="brief-code" class="brief-code">OPERATION NIGHTFALL</div>
+        <h2 id="brief-name">PERIMETER BREACH</h2>
+      </div>
+      <div class="brief-reward">REWARD <span id="brief-reward" class="gold">0</span></div>
+    </div>
+    <p id="brief-text" class="brief-text"></p>
+    <div class="brief-rows">
+      <div class="brief-row"><span class="k">OBJECTIVE</span><span id="brief-obj"></span></div>
+      <div class="brief-row"><span class="k">EXFIL</span><span id="brief-exfil"></span></div>
+      <div class="brief-row"><span class="k">HOSTILES</span><span id="brief-hostiles"></span></div>
+      <div class="brief-row"><span class="k">LOADOUT</span><span id="brief-loadout"></span></div>
+    </div>
+    <div class="brief-actions">
+      <button class="btn btn-ghost" data-back="missions">◄ ABORT</button>
+      <button id="btn-start-mission" class="btn btn-primary">START MISSION</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ ARMORY ============ -->
+<div id="screen-armory" class="screen">
+  <header class="panel-head">
+    <button class="btn btn-ghost back-btn" data-back="menu">◄ BACK</button>
+    <h2>ARMORY</h2>
+    <div class="head-coins"><span class="coin-ico"></span><span id="armory-coins">0</span></div>
+  </header>
+  <div class="armory-tabs" id="armory-tabs">
+    <button class="tab active" data-tab="weapons">WEAPONS</button>
+    <button class="tab" data-tab="skins">SKINS</button>
+    <button class="tab" data-tab="characters">OPERATORS</button>
+    <button class="tab" data-tab="armor">ARMOR</button>
+    <button class="tab" data-tab="gear">EQUIPMENT</button>
+    <button class="tab" data-tab="slots">INVENTORY</button>
+  </div>
+  <div id="shop-list" class="shop-list"></div>
+  <div class="armory-loadout" id="armory-loadout"></div>
+</div>
+
+<!-- ============ LEADERBOARD ============ -->
+<div id="screen-leaderboard" class="screen">
+  <header class="panel-head">
+    <button class="btn btn-ghost back-btn" data-back="menu">◄ BACK</button>
+    <h2>THEATER RANKINGS</h2>
+    <div class="head-note">SIMULATED OPS NETWORK</div>
+  </header>
+  <div class="lb-wrap">
+    <div class="lb-career" id="lb-career"></div>
+    <div class="lb-last">
+      <h3>LAST OPERATION</h3>
+      <div id="lb-last-body"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ SETTINGS ============ -->
+<div id="screen-settings" class="screen">
+  <header class="panel-head">
+    <button class="btn btn-ghost back-btn" data-back="menu">◄ BACK</button>
+    <h2>SETTINGS</h2><div></div>
+  </header>
+  <div class="settings-wrap">
+    <div class="set-group">
+      <h3>GRAPHICS</h3>
+      <label class="set-row"><span>QUALITY</span>
+        <select id="set-quality">
+          <option value="low">LOW</option><option value="medium">MEDIUM</option>
+          <option value="high">HIGH</option><option value="ultra">ULTRA</option>
+        </select>
+      </label>
+      <label class="set-row"><span>FIELD OF VIEW <b id="fov-val">75</b></span>
+        <input type="range" id="set-fov" min="60" max="100" step="1">
+      </label>
+    </div>
+    <div class="set-group">
+      <h3>CONTROLS</h3>
+      <label class="set-row"><span>SENSITIVITY <b id="sens-val">0.55</b></span>
+        <input type="range" id="set-sens" min="0.1" max="2" step="0.05">
+      </label>
+      <label class="set-row check"><span>INVERT Y-AXIS</span><input type="checkbox" id="set-inverty"></label>
+      <label class="set-row check"><span>SHOW HINTS</span><input type="checkbox" id="set-hints"></label>
+    </div>
+    <div class="set-group">
+      <h3>AUDIO</h3>
+      <label class="set-row"><span>MASTER <b id="vm-val">80</b></span><input type="range" id="set-vm" min="0" max="1" step="0.05"></label>
+      <label class="set-row"><span>MUSIC <b id="vmu-val">70</b></span><input type="range" id="set-vmu" min="0" max="1" step="0.05"></label>
+      <label class="set-row"><span>EFFECTS <b id="vs-val">90</b></span><input type="range" id="set-vs" min="0" max="1" step="0.05"></label>
+      <label class="set-row"><span>AMBIENCE <b id="va-val">70</b></span><input type="range" id="set-va" min="0" max="1" step="0.05"></label>
+    </div>
+    <div class="set-group danger">
+      <h3>DATA</h3>
+      <button id="btn-wipe" class="btn btn-danger">RESET ALL PROGRESS</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ HUD ============ -->
+<div id="screen-hud" class="screen hud">
+  <!-- top-left: pause + objective + minimap -->
+  <div class="hud-tl">
+    <button id="btn-pause" class="hud-btn" aria-label="Pause">
+      <svg viewBox="0 0 24 24" width="20" height="20"><rect x="6" y="4" width="4" height="16" fill="currentColor"/><rect x="14" y="4" width="4" height="16" fill="currentColor"/></svg>
+    </button>
+    <div id="obj-box">
+      <div class="obj-head"><span class="obj-diamond"></span>MAIN OBJECTIVE:</div>
+      <div id="obj-text">Reach the extraction point</div>
+    </div>
+    <div id="minimap-wrap">
+      <canvas id="minimap" width="176" height="176"></canvas>
+      <span class="mm-n">N</span><span class="mm-e">E</span><span class="mm-s">S</span><span class="mm-w">W</span>
+    </div>
+  </div>
+
+  <!-- top-center: timer + score -->
+  <div class="hud-tc">
+    <div id="match-timer">00:00</div>
+    <div id="match-score">SCORE 0</div>
+  </div>
+
+  <!-- top-right: weapon panel -->
+  <div class="hud-tr">
+    <div id="wp-panel">
+      <div id="wp-icon"></div>
+      <div id="wp-meta">
+        <div id="wp-name">M4A1 RANGER</div>
+        <div id="wp-ammo"><span id="ammo-mag">30</span><span class="ammo-sep">/</span><span id="ammo-reserve">90</span></div>
+      </div>
+      <div id="wp-slots"></div>
+    </div>
+    <div id="nade-panel">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="14" r="6"/><path d="M12 8V5m0 0h4M9 5h3"/><path d="M9 5c0-2 6-2 6 0"/></svg>
+      <span id="nade-count">3</span>
+    </div>
+    <button id="btn-board" class="hud-btn board-btn" aria-label="Rankings">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10m6 10V4m6 16v-7"/></svg>
+    </button>
+  </div>
+
+  <!-- live leaderboard strip -->
+  <div id="hud-board" class="hud-board"></div>
+
+  <!-- center: crosshair / hitmarker / scope -->
+  <div id="crosshair"><span class="ch-l t"></span><span class="ch-l b"></span><span class="ch-l l"></span><span class="ch-l r"></span><span class="ch-dot"></span></div>
+  <div id="hitmarker"><span></span><span></span><span></span><span></span></div>
+  <div id="scope-overlay"><div class="scope-ring"></div><div class="scope-h"></div><div class="scope-v"></div></div>
+  <div id="interact-tip">PRESS <b>E</b> — EXFILTRATE</div>
+  <div id="reload-tip">RELOADING…</div>
+  <div id="wave-banner"></div>
+  <div id="hint-bar"></div>
+
+  <!-- killfeed -->
+  <div id="killfeed"></div>
+
+  <!-- bottom-center: vitals -->
+  <div class="hud-bc">
+    <div class="vital">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 21C7 16.5 3 13 3 8.8 3 6 5 4 7.5 4c1.7 0 3.4 1 4.5 2.6C13.1 5 14.8 4 16.5 4 19 4 21 6 21 8.8c0 4.2-4 7.7-9 12.2z"/></svg>
+      <span id="hp-num">100</span>
+      <svg class="shield" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 3v6c0 4.5-3.4 7.8-8 9-4.6-1.2-8-4.5-8-9V6z"/></svg>
+      <span id="armor-num">50</span>
+    </div>
+    <div class="vital-bars">
+      <div id="hp-bar"><div id="hp-fill"></div></div>
+      <div id="armor-bar"><div id="armor-fill"></div></div>
+    </div>
+  </div>
+
+  <!-- damage overlays -->
+  <div id="dmg-vignette"></div>
+  <div id="lowhp"></div>
+
+  <!-- touch controls -->
+  <div class="touch-ui">
+    <div id="stick-zone"><div id="stick-base"><div id="stick-knob"></div></div></div>
+    <div class="touch-right">
+      <button id="btn-fire" class="tbtn fire" aria-label="Fire">
+        <svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>
+      </button>
+      <button id="btn-aim" class="tbtn" aria-label="Aim">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
+      </button>
+      <button id="btn-jump" class="tbtn" aria-label="Jump">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5m0 0-6 6m6-6 6 6"/></svg>
+      </button>
+      <button id="btn-crouch" class="tbtn" aria-label="Crouch">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14m0 0-6-6m6 6 6-6"/></svg>
+      </button>
+      <button id="btn-reload" class="tbtn small" aria-label="Reload">R</button>
+      <button id="btn-nade" class="tbtn small" aria-label="Grenade">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="14" r="6"/><path d="M12 8V5h4M9 5h3"/></svg>
+      </button>
+      <button id="btn-weapon" class="tbtn small" aria-label="Swap weapon">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h13l-3-3m6 11H7l3 3"/></svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ PAUSE ============ -->
+<div id="screen-pause" class="screen dim-screen">
+  <div class="dialog">
+    <h2>OPERATION PAUSED</h2>
+    <div class="pause-stats" id="pause-stats"></div>
+    <button id="btn-resume" class="btn btn-primary">RESUME</button>
+    <button id="btn-pause-settings" class="btn">SETTINGS</button>
+    <button id="btn-restart" class="btn">RESTART MISSION</button>
+    <button id="btn-abort" class="btn btn-danger">ABORT TO MENU</button>
+  </div>
+</div>
+
+<!-- ============ DEATH ============ -->
+<div id="screen-death" class="screen dim-screen red">
+  <div class="dialog">
+    <div class="death-mark">✕</div>
+    <h2>OPERATIVE DOWN</h2>
+    <div class="death-stats" id="death-stats"></div>
+    <button id="btn-respawn" class="btn btn-primary">RESPAWN <span class="cost">−150 SCORE</span></button>
+    <button id="btn-death-abort" class="btn btn-ghost">ABORT MISSION</button>
+  </div>
+</div>
+
+<!-- ============ RESULTS ============ -->
+<div id="screen-results" class="screen dim-screen green">
+  <div class="dialog wide">
+    <h2 class="ok">MISSION COMPLETE</h2>
+    <div id="result-rank" class="result-rank"></div>
+    <div class="result-grid" id="result-grid"></div>
+    <div class="result-rewards" id="result-rewards"></div>
+    <div id="result-unlock" class="result-unlock"></div>
+    <div class="result-board" id="result-board"></div>
+    <div class="dialog-actions">
+      <button id="btn-replay" class="btn">REPLAY</button>
+      <button id="btn-continue" class="btn btn-primary">CONTINUE</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ FAIL ============ -->
+<div id="screen-fail" class="screen dim-screen red">
+  <div class="dialog">
+    <h2 class="bad">MISSION FAILED</h2>
+    <p class="fail-reason" id="fail-reason">The exfil window has closed.</p>
+    <div class="dialog-actions">
+      <button id="btn-fail-abort" class="btn btn-ghost">ABORT</button>
+      <button id="btn-retry" class="btn btn-primary">RETRY</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast-wrap"></div>
+
+<script src="three.min.js"></script>
+<script src="config.js"></script>
+<script src="assets.js"></script>
+<script src="audio.js"></script>
+<script src="weapons.js"></script>
+<script src="inventory.js"></script>
+<script src="missions.js"></script>
+<script src="enemies.js"></script>
+<script src="leaderboard.js"></script>
+<script src="controls.js"></script>
+<script src="ui.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
