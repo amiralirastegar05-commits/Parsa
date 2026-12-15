@@ -33,6 +33,7 @@ BZ.controls = (function () {
       switch (e.code) {
         case 'Space': C.hooks.onJump && C.hooks.onJump(); e.preventDefault(); break;
         case 'KeyR': C.hooks.onReload && C.hooks.onReload(); break;
+        case 'KeyF': C.hooks.onFlash && C.hooks.onFlash(); break;
         case 'KeyG': C.hooks.onNadeDown && C.hooks.onNadeDown(); break;
         case 'KeyE': C.hooks.onInteract && C.hooks.onInteract(); break;
         case 'Digit1': C.hooks.onWeapon && C.hooks.onWeapon(0); break;

@@ -26,7 +26,7 @@ BZ.game = (function () {
   /* player */
   const player = {
     pos: new THREE.Vector3(0, 0, 95), vel: new THREE.Vector3(),
-    yaw: 0, pitch: 0, hp: C.PLAYER.MAX_HP, armor: C.PLAYER.BASE_ARMOR, maxArmor: 50,
+    yaw: 0, pitch: 0, yawTgt: 0, pitchTgt: 0, hp: C.PLAYER.MAX_HP, armor: C.PLAYER.BASE_ARMOR, maxArmor: 50,
     crouch: false, eyeH: C.PLAYER.EYE, onGround: true, bob: 0, speed2d: 0,
     recoil: 0, shake: 0, lastHurtT: 0, grenades: 3, alive: true, moving: false
   };
@@ -50,6 +50,7 @@ BZ.game = (function () {
   let enemies = [];
   let pickups = [];
   let nades = [];
+  const envRefs = { floods: [] }; // scene refs for the day/night system
   let extraction = null; // {pos, mesh, active}
 
   /* effects pools */
@@ -107,6 +108,8 @@ BZ.game = (function () {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: q.antialias, powerPreference: 'high-performance' });
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = false; // throttled in loop() — huge perf win
+    renderer.shadowMap.needsUpdate = true;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.22;
     renderer.setSize(innerWidth, innerHeight);
@@ -271,6 +274,7 @@ BZ.game = (function () {
       );
       fcone.position.set(x, 3.55, z);
       scene.add(fcone);
+      envRefs.floods.push({ light: sp, cone: fcone });
       world.colliders.push(new THREE.Box3(new THREE.Vector3(x - .3, 0, z - .3), new THREE.Vector3(x + .3, 7.5, z + .3)));
     });
 
@@ -319,26 +323,30 @@ BZ.game = (function () {
     gridPts.forEach(([x, z]) => world.enemySpawns.push(new THREE.Vector3(x, 0, z)));
 
     /* ---------- sky ---------- */
-    // gradient sky dome (horizon glow)
-    const skyC = document.createElement('canvas'); skyC.width = 16; skyC.height = 256;
-    const skctx = skyC.getContext('2d');
-    const skyG = skctx.createLinearGradient(0, 0, 0, 256);
-    skyG.addColorStop(0, '#02030a');
-    skyG.addColorStop(.42, '#070b16');
-    skyG.addColorStop(.78, '#101a2e');
-    skyG.addColorStop(.93, '#1d2b45');
-    skyG.addColorStop(1, '#26354f');
-    skctx.fillStyle = skyG; skctx.fillRect(0, 0, 16, 256);
-    const skyTex = new THREE.CanvasTexture(skyC);
+    // gradient sky dome (horizon glow) — night and day variants
+    const mkSkyTex = (stops) => {
+      const c = document.createElement('canvas'); c.width = 16; c.height = 256;
+      const x = c.getContext('2d');
+      const g = x.createLinearGradient(0, 0, 0, 256);
+      stops.forEach(([o, col]) => g.addColorStop(o, col));
+      x.fillStyle = g; x.fillRect(0, 0, 16, 256);
+      return new THREE.CanvasTexture(c);
+    };
+    const skyTex = mkSkyTex([[0, '#02030a'], [.42, '#070b16'], [.78, '#101a2e'], [.93, '#1d2b45'], [1, '#26354f']]);
+    const skyTexDay = mkSkyTex([[0, '#2b62ab'], [.45, '#5b93d2'], [.8, '#9cc2e8'], [.93, '#cce2f3'], [1, '#e6f0f8']]);
     const skyDome = new THREE.Mesh(
       new THREE.SphereGeometry(500, 24, 18),
       new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, depthWrite: false })
     );
     skyDome.renderOrder = -10;
     scene.add(skyDome);
+    envRefs.skyDome = skyDome;
+    envRefs.skyTex = skyTex;
+    envRefs.skyTexDay = skyTexDay;
 
     // distant skyline silhouettes
     const skyLineMat = new THREE.MeshBasicMaterial({ color: 0x0a1220, fog: false });
+    envRefs.skyLineMat = skyLineMat;
     for (let i = 0; i < 42; i++) {
       const a = i / 42 * Math.PI * 2 + rand(-.06, .06);
       const r = rand(360, 460);
@@ -358,7 +366,9 @@ BZ.game = (function () {
       starPos[i * 3 + 2] = Math.sin(a) * Math.cos(e) * r;
     }
     starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
-    scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xaebadd, size: 1.15, sizeAttenuation: false, fog: false })));
+    const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xaebadd, size: 1.15, sizeAttenuation: false, fog: false }));
+    scene.add(stars);
+    envRefs.stars = stars;
 
     // moon
     const moonC = document.createElement('canvas'); moonC.width = moonC.height = 128;
@@ -379,6 +389,31 @@ BZ.game = (function () {
     moonHalo.scale.setScalar(340);
     moonHalo.position.copy(moon.position);
     scene.add(moonHalo);
+    envRefs.moon = moon;
+    envRefs.moonHalo = moonHalo;
+
+    // sun (hidden until day mode)
+    const sunC = document.createElement('canvas'); sunC.width = sunC.height = 128;
+    const sctx = sunC.getContext('2d');
+    const sgrd = sctx.createRadialGradient(64, 64, 6, 64, 64, 64);
+    sgrd.addColorStop(0, 'rgba(255,252,235,1)');
+    sgrd.addColorStop(.32, 'rgba(255,238,185,.92)');
+    sgrd.addColorStop(.62, 'rgba(255,218,150,.26)');
+    sgrd.addColorStop(1, 'rgba(255,205,130,0)');
+    sctx.fillStyle = sgrd; sctx.fillRect(0, 0, 128, 128);
+    const sunTex = new THREE.CanvasTexture(sunC);
+    const sun = new THREE.Sprite(new THREE.SpriteMaterial({ map: sunTex, fog: false, depthWrite: false }));
+    sun.scale.setScalar(110);
+    sun.position.set(160, 300, -240);
+    sun.visible = false;
+    scene.add(sun);
+    const sunHalo = new THREE.Sprite(new THREE.SpriteMaterial({ map: sunTex, fog: false, depthWrite: false, transparent: true, opacity: .3, blending: THREE.AdditiveBlending }));
+    sunHalo.scale.setScalar(420);
+    sunHalo.position.copy(sun.position);
+    sunHalo.visible = false;
+    scene.add(sunHalo);
+    envRefs.sun = sun;
+    envRefs.sunHalo = sunHalo;
 
     // clouds
     const cloudC = document.createElement('canvas'); cloudC.width = 256; cloudC.height = 128;
@@ -390,6 +425,18 @@ BZ.game = (function () {
       cctx.fillStyle = g2; cctx.fillRect(0, 0, 256, 128);
     }
     const cloudTex = new THREE.CanvasTexture(cloudC);
+    // lighter cloud texture for day mode
+    const cloudC2 = document.createElement('canvas'); cloudC2.width = 256; cloudC2.height = 128;
+    const cctx2 = cloudC2.getContext('2d');
+    for (let i = 0; i < 26; i++) {
+      const g3 = cctx2.createRadialGradient(rand(30, 226), rand(30, 98), 4, rand(30, 226), rand(30, 98), rand(20, 60));
+      g3.addColorStop(0, 'rgba(238,244,252,.62)');
+      g3.addColorStop(1, 'rgba(238,244,252,0)');
+      cctx2.fillStyle = g3; cctx2.fillRect(0, 0, 256, 128);
+    }
+    const cloudTexDay = new THREE.CanvasTexture(cloudC2);
+    envRefs.cloudTex = cloudTex;
+    envRefs.cloudTexDay = cloudTexDay;
     for (let i = 0; i < 7; i++) {
       const cl = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudTex, transparent: true, opacity: rand(.5, .85), depthWrite: false, fog: false }));
       cl.scale.set(rand(160, 320), rand(60, 120), 1);
@@ -431,6 +478,7 @@ BZ.game = (function () {
     );
     cone.position.set(0, -18, 2);
     heli.g.add(cone);
+    envRefs.heliCone = cone;
   }
 
   /* ============================================================
@@ -525,7 +573,7 @@ BZ.game = (function () {
   }
 
   function buildFlashes() {
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 3; i++) {
       const l = new THREE.PointLight(0xffc27a, 0, 9, 1.8);
       scene.add(l);
       flashes.push({ light: l, life: -1 });
@@ -599,6 +647,98 @@ BZ.game = (function () {
     muzzleLight = new THREE.PointLight(0xffc27a, 0, 7, 1.8);
     camera.add(muzzleLight);
     muzzleLight.position.set(.34, -.2, -1.2);
+    buildFlashlight();
+  }
+
+  /* ============================================================
+     FLASHLIGHT — player-mounted tactical light for night maps.
+     Toggle with F. Automatically off during day maps.
+     ============================================================ */
+  let flashLight = null, flashCone = null, flashOn = true;
+
+  function buildFlashlight() {
+    flashLight = new THREE.SpotLight(0xfff1d6, 2.6, 62, .58, .5, 1.1);
+    flashLight.position.set(.25, -.16, .1);
+    camera.add(flashLight);
+    flashLight.target.position.set(.12, -.38, -8);
+    camera.add(flashLight.target);
+    // subtle visible beam
+    flashCone = new THREE.Mesh(
+      new THREE.ConeGeometry(2.5, 15, 18, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0xffe9c0, transparent: true, opacity: .032, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+    );
+    flashCone.rotation.x = Math.PI / 2;
+    flashCone.position.set(.15, -.32, -8);
+    camera.add(flashCone);
+  }
+
+  function toggleFlash() {
+    if (state !== 'playing') return;
+    flashOn = !flashOn;
+    applyFlash();
+    BZ.audio.ui();
+    BZ.ui.toast(BZ.i18n.t(flashOn ? 'toast.flashOn' : 'toast.flashOff'), 'ok');
+  }
+
+  function applyFlash() {
+    if (!flashLight) return;
+    const on = flashOn && !isDay();
+    flashLight.visible = on;
+    if (flashCone) flashCone.visible = on;
+  }
+
+  /* ============================================================
+     TIME OF DAY — night / day theater variants
+     ============================================================ */
+  function isDay() {
+    return BZ.store.data && BZ.store.data.settings.time === 'day';
+  }
+
+  function applyTimeOfDay() {
+    if (!scene || !hemiLight) return;
+    const day = isDay();
+    const q = C.GRAPHICS[BZ.store.data.settings.quality] || C.GRAPHICS.high;
+    if (day) {
+      scene.background.set(0x8fb4dc);
+      scene.fog.color.set(0x9db9d6);
+      scene.fog.density = q.fogDensity * .75;
+      hemiLight.color.set(0x9cc0ec); hemiLight.groundColor.set(0x59503c); hemiLight.intensity = 1.05;
+      ambLight.color.set(0x92a8c4); ambLight.intensity = .55;
+      moonLight.color.set(0xfff0d2); moonLight.intensity = 2.35;
+      moonLight.position.set(70, 150, -110);
+      if (envRefs.skyDome) { envRefs.skyDome.material.map = envRefs.skyTexDay; envRefs.skyDome.material.needsUpdate = true; }
+      if (envRefs.skyLineMat) envRefs.skyLineMat.color.set(0x7792b2);
+      if (envRefs.stars) envRefs.stars.visible = false;
+      if (envRefs.moon) envRefs.moon.visible = false;
+      if (envRefs.moonHalo) envRefs.moonHalo.visible = false;
+      if (envRefs.sun) envRefs.sun.visible = true;
+      if (envRefs.sunHalo) envRefs.sunHalo.visible = true;
+      clouds.forEach(c => { c.material.map = envRefs.cloudTexDay; c.material.needsUpdate = true; });
+      envRefs.floods.forEach(f => { f.light.intensity = 0; f.cone.visible = false; });
+      if (envRefs.heliCone) envRefs.heliCone.visible = false;
+      if (heli && heli.light) heli.light.visible = false;
+    } else {
+      scene.background.set(C.WORLD.NIGHT_SKY);
+      scene.fog.color.set(C.WORLD.FOG_COLOR);
+      scene.fog.density = q.fogDensity;
+      hemiLight.color.set(0x25324a); hemiLight.groundColor.set(0x0a0c12); hemiLight.intensity = .62;
+      ambLight.color.set(0x1a2333); ambLight.intensity = .6;
+      moonLight.color.set(0x9fb8e8); moonLight.intensity = .98;
+      moonLight.position.set(-90, 130, -160);
+      if (envRefs.skyDome) { envRefs.skyDome.material.map = envRefs.skyTex; envRefs.skyDome.material.needsUpdate = true; }
+      if (envRefs.skyLineMat) envRefs.skyLineMat.color.set(0x0a1220);
+      if (envRefs.stars) envRefs.stars.visible = true;
+      if (envRefs.moon) envRefs.moon.visible = true;
+      if (envRefs.moonHalo) envRefs.moonHalo.visible = true;
+      if (envRefs.sun) envRefs.sun.visible = false;
+      if (envRefs.sunHalo) envRefs.sunHalo.visible = false;
+      clouds.forEach(c => { c.material.map = envRefs.cloudTex; c.material.needsUpdate = true; });
+      envRefs.floods.forEach(f => { f.light.intensity = 1.5; f.cone.visible = true; });
+      if (envRefs.heliCone) envRefs.heliCone.visible = true;
+      if (heli && heli.light) heli.light.visible = q.heliLight;
+    }
+    applyFlash();
+    if (renderer) renderer.shadowMap.needsUpdate = true;
   }
 
   function setWeaponModel(i) {
@@ -636,6 +776,7 @@ BZ.game = (function () {
     BZ.controls.init(document.getElementById('gl'), {
       onJump: () => { if (state === 'playing' && player.onGround && player.alive) { player.vel.y = C.PLAYER.JUMP_VEL; player.onGround = false; BZ.audio.jump(); } },
       onReload: () => startReload(),
+      onFlash: () => toggleFlash(),
       onNadeDown: () => startNadeAim(),
       onNadeUp: () => releaseNade(),
       onNadeCancel: () => cancelNadeAim(),
@@ -737,7 +878,7 @@ BZ.game = (function () {
     player.alive = true;
     player.grenades = mods.grenadeCap;
     player.vel.set(0, 0, 0);
-    player.yaw = 0; player.pitch = 0; player.recoil = 0;
+    player.yaw = 0; player.pitch = 0; player.yawTgt = 0; player.pitchTgt = 0; player.recoil = 0;
     player.pos.copy(world.playerSpawns[0]);
     player.crouch = false;
 
@@ -748,6 +889,8 @@ BZ.game = (function () {
 
     // weather
     setRain(m.rain);
+    flashOn = true;
+    applyFlash();
 
     // leaderboard
     BZ.leaderboard.startMatch(id);
@@ -1117,8 +1260,8 @@ BZ.game = (function () {
     BZ.leaderboard.setPlayer(match.kills, match.score);
     BZ.ui.killfeed((headshot ? BZ.i18n.t('feed.headshot') : BZ.i18n.t('feed.kill')) + BZ.i18n.t('feed.hostile') + '  +' + gain, headshot);
     // brief slow-motion on every elimination (extra feature)
-    slowmoT = headshot ? .5 : .34;
-    timeScale = headshot ? .32 : .52;
+    slowmoT = headshot ? .3 : .16;
+    timeScale = headshot ? .55 : .72;
     // achievements
     BZ.ach.unlock('first_blood');
     if (match.kills >= 25) BZ.ach.unlock('rampage');
@@ -1156,8 +1299,8 @@ BZ.game = (function () {
     // apply look input that arrived since the last rendered frame so
     // the grenade goes exactly where the crosshair is right now
     const look = BZ.controls.consumeLook();
-    player.yaw -= look.dx;
-    player.pitch = clamp(player.pitch - look.dy, -1.45, 1.45);
+    player.yawTgt -= look.dx;
+    player.pitchTgt = clamp(player.pitchTgt - look.dy, -1.45, 1.45);
     camera.rotation.set(0, 0, 0);
     camera.rotateY(player.yaw);
     camera.rotateX(player.pitch + player.recoil * .8);
@@ -1360,12 +1503,16 @@ BZ.game = (function () {
      ============================================================ */
   function updatePlayer(dt, now) {
     const PL = C.PLAYER;
-    // look
+    // look — raw input accumulates into targets, the camera follows with
+    // light exponential smoothing so uneven frame times stay fluid
     const look = BZ.controls.consumeLook();
-    player.yaw -= look.dx;
-    player.pitch = clamp(player.pitch - look.dy - player.recoil, -1.45, 1.45);
+    player.yawTgt -= look.dx;
+    player.pitchTgt = clamp(player.pitchTgt - look.dy - player.recoil, -1.45, 1.45);
     player.recoil *= Math.pow(.001, dt); // fast decay
     player.recoil = Math.max(0, player.recoil - dt * .12);
+    const kLook = 1 - Math.exp(-dt * 22);
+    player.yaw += (player.yawTgt - player.yaw) * kLook;
+    player.pitch += (player.pitchTgt - player.pitch) * kLook;
 
     // movement
     const axes = BZ.controls.moveAxes();
@@ -1458,8 +1605,8 @@ BZ.game = (function () {
     }
 
     // camera transform
-    const bobY = player.moving && player.onGround ? Math.sin(player.bob * 2) * .028 * (sprinting ? 1.5 : 1) : 0;
-    const bobX = player.moving && player.onGround ? Math.cos(player.bob) * .02 : 0;
+    const bobY = player.moving && player.onGround ? Math.sin(player.bob * 2) * .022 * (sprinting ? 1.4 : 1) : 0;
+    const bobX = player.moving && player.onGround ? Math.cos(player.bob) * .014 : 0;
     camera.position.set(player.pos.x + bobX * cos, player.pos.y + player.eyeH + bobY, player.pos.z - bobX * sin);
     player.shake = Math.max(0, player.shake - dt * 1.4);
     const shX = (Math.random() - .5) * player.shake * .05;
@@ -1623,7 +1770,10 @@ BZ.game = (function () {
     // HUD timer/score
     BZ.ui.setTimer(m.timeLimit ? match.timeLeft : match.time, !!m.timeLimit);
 
-    // minimap
+    // minimap (20 Hz is plenty and saves CPU every frame)
+    mmT += dt;
+    if (mmT >= .05) {
+    mmT = 0;
     BZ.ui.drawMinimap({
       colliders: world.colliders.filter((b, i) => i % 1 === 0 && (b.max.x - b.min.x) > 1.5),
       player: { x: player.pos.x, z: player.pos.z, yaw: player.yaw },
@@ -1631,6 +1781,7 @@ BZ.game = (function () {
       objective: match.mode === 'combat' ? null : { x: extraction.pos.x, z: extraction.pos.z },
       extraction: { x: extraction.pos.x, z: extraction.pos.z, active: extraction.active }
     });
+    }
 
     // live board refresh
     if (BZ.ui.showBoard && document.getElementById('hud-board').classList.contains('visible')) {
@@ -1681,7 +1832,7 @@ BZ.game = (function () {
     // lightning
     const m = match.active ? BZ.missions.get(currentMissionId) : null;
     const rainAmt = m ? m.rain : .5;
-    if (rainAmt > .45) {
+    if (rainAmt > .45 && !isDay()) {
       lightningT -= dt;
       if (lightningT <= 0) {
         lightningT = rand(7, 20);
@@ -1726,7 +1877,7 @@ BZ.game = (function () {
      ============================================================ */
   function applyPixelRatio() {
     const q = C.GRAPHICS[BZ.store.data.settings.quality] || C.GRAPHICS.high;
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q.pixelRatio * (devicePixelRatio || 1)));
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q.pixelRatio * 1.25));
   }
 
   function applyQuality() {
@@ -1744,6 +1895,8 @@ BZ.game = (function () {
     // re-apply rain with new density
     if (match.active) setRain(BZ.missions.get(currentMissionId).rain);
     else setRain(.4);
+    applyTimeOfDay();
+    renderer.shadowMap.needsUpdate = true;
   }
 
   function setFov() {
@@ -1768,12 +1921,15 @@ BZ.game = (function () {
      MAIN LOOP
      ============================================================ */
   let hudBoardT = 0;
-  let timeScale = 1, slowmoT = 0;
+  let timeScale = 1, slowmoT = 0, shadowT = 0, mmT = 0;
   function loop() {
     const rdt = Math.min(clock.getDelta(), .05);
+    // refresh the moon/sun shadow map at ~11 Hz (moon is static — cheap + smooth)
+    shadowT += rdt;
+    if (shadowT >= .09) { shadowT -= .09; renderer.shadowMap.needsUpdate = true; }
     // kill slow-motion: ease back toward real time
     slowmoT = Math.max(0, slowmoT - rdt);
-    if (slowmoT <= 0) timeScale += (1 - timeScale) * Math.min(1, rdt * 5);
+    if (slowmoT <= 0) timeScale += (1 - timeScale) * Math.min(1, rdt * 7);
     const dt = rdt * timeScale;
     const now = performance.now() / 1000;
 
@@ -1832,6 +1988,7 @@ BZ.game = (function () {
     abortToMenu: () => { BZ.audio.stopAllLoops(); navigate('menu'); },
     respawn,
     applyQuality,
+    applyTimeOfDay,
     setFov,
     getState: () => state,
     // dev/testing handle (not used by gameplay UI)

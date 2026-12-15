@@ -27,8 +27,8 @@ BZ.CONFIG = {
     WALK: 4.4,            // m/s
     SPRINT: 7.2,
     CROUCH_SPEED: 2.3,
-    ACCEL: 34,
-    FRICTION: 11,
+    ACCEL: 48,
+    FRICTION: 12,
     JUMP_VEL: 5.4,
     GRAVITY: 15.5,
     FOV: 75,
@@ -54,7 +54,7 @@ BZ.CONFIG = {
     low:    { pixelRatio: 0.75, shadows: false, shadowMap: 512,  rain: 250,  particles: 0.4, fogDensity: 0.016, heliLight: false, bloomLike: false, antialias: false },
     medium: { pixelRatio: 1.0,  shadows: true,  shadowMap: 1024, rain: 600,  particles: 0.7, fogDensity: 0.013, heliLight: true,  bloomLike: false, antialias: true  },
     high:   { pixelRatio: 1.25, shadows: true,  shadowMap: 2048, rain: 1100, particles: 1.0, fogDensity: 0.011, heliLight: true,  bloomLike: true,  antialias: true  },
-    ultra:  { pixelRatio: 1.6,  shadows: true,  shadowMap: 4096, rain: 1700, particles: 1.3, fogDensity: 0.009, heliLight: true,  bloomLike: true,  antialias: true  }
+    ultra:  { pixelRatio: 1.6,  shadows: true,  shadowMap: 2048, rain: 1700, particles: 1.3, fogDensity: 0.009, heliLight: true,  bloomLike: true,  antialias: true  }
   },
 
   CONTROLS: {
@@ -88,6 +88,7 @@ BZ.store = {
       settings: {
         quality: 'high',
         language: 'fa',
+        time: 'night',
         sens: 0.55,
         invertY: false,
         volMaster: 0.8,
