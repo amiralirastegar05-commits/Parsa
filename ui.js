@@ -779,9 +779,11 @@ BZ.ui = (function () {
     const q = $('set-quality'), fov = $('set-fov'), sens = $('set-sens'), inv = $('set-inverty'), hints = $('set-hints');
     const vm = $('set-vm'), vmu = $('set-vmu'), vs = $('set-vs'), va = $('set-va');
     const lang = $('set-lang');
+    const tm = $('set-time');
 
     U.syncSettings = function () {
       if (lang) lang.value = BZ.i18n.lang;
+      if (tm) tm.value = s().time || 'night';
       q.value = s().quality;
       fov.value = s().fov; $('fov-val').textContent = s().fov;
       sens.value = s().sens; $('sens-val').textContent = (+s().sens).toFixed(2);
@@ -795,6 +797,13 @@ BZ.ui = (function () {
     if (lang) lang.addEventListener('change', () => {
       BZ.i18n.setLang(lang.value);
       BZ.audio.ui();
+    });
+    if (tm) tm.addEventListener('change', () => {
+      s().time = tm.value === 'day' ? 'day' : 'night';
+      BZ.store.save();
+      BZ.game.applyTimeOfDay();
+      BZ.audio.ui();
+      U.toast(T('time.' + s().time), 'ok');
     });
     q.addEventListener('change', () => { s().quality = q.value; BZ.store.save(); BZ.game.applyQuality(); BZ.audio.ui(); U.toast(T('toast.graphics', { v: T('q.' + q.value) }), 'ok'); });
     fov.addEventListener('input', () => { s().fov = +fov.value; $('fov-val').textContent = fov.value; BZ.store.save(); BZ.game.setFov(); });

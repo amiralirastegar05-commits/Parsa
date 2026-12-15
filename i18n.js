@@ -61,6 +61,7 @@ BZ.i18n = (function () {
       'set.graphics': 'GRAPHICS', 'set.quality': 'QUALITY',
       'q.low': 'LOW', 'q.medium': 'MEDIUM', 'q.high': 'HIGH', 'q.ultra': 'ULTRA',
       'set.fov': 'FIELD OF VIEW', 'set.controls': 'CONTROLS', 'set.sens': 'SENSITIVITY',
+      'set.time': 'THEATER TIME', 'time.night': 'NIGHT', 'time.day': 'DAY',
       'set.invert': 'INVERT Y-AXIS', 'set.hints': 'SHOW HINTS',
       'set.audio': 'AUDIO', 'set.master': 'MASTER', 'set.music': 'MUSIC',
       'set.sfx': 'EFFECTS', 'set.amb': 'AMBIENCE',
@@ -99,6 +100,7 @@ BZ.i18n = (function () {
       'toast.issue': '{name} ISSUED', 'toast.slot3': 'LOADOUT SLOT III UNLOCKED',
       'toast.noSpare': 'NO SPARE PRIMARY OWNED — BUY ONE FIRST',
       'toast.equip': '{name} → {slot}', 'toast.redeploy': 'REDEPLOYED — SCORE PENALTY APPLIED',
+      'toast.flashOn': 'FLASHLIGHT ON', 'toast.flashOff': 'FLASHLIGHT OFF',
       'toast.ach': 'ACHIEVEMENT UNLOCKED — {name}',
       'slot.primary': 'PRIMARY', 'slot.secondary': 'SECONDARY', 'slot.extra': 'SLOT III',
       /* inventory reasons */
@@ -157,6 +159,7 @@ BZ.i18n = (function () {
       'set.graphics': 'گرافیک', 'set.quality': 'کیفیت',
       'q.low': 'ضعیف', 'q.medium': 'متوسط', 'q.high': 'بالا', 'q.ultra': 'فوق‌العاده',
       'set.fov': 'میدان دید', 'set.controls': 'کنترل‌ها', 'set.sens': 'حساسیت',
+      'set.time': 'زمان میدان', 'time.night': 'شب', 'time.day': 'روز',
       'set.invert': 'معکوس کردن محور عمودی', 'set.hints': 'نمایش راهنما',
       'set.audio': 'صدا', 'set.master': 'صدای اصلی', 'set.music': 'موسیقی',
       'set.sfx': 'جلوه‌ها', 'set.amb': 'محیط',
@@ -195,6 +198,7 @@ BZ.i18n = (function () {
       'toast.issue': '{name} صادر شد', 'toast.slot3': 'شماره سوم تجهیزات باز شد',
       'toast.noSpare': 'هیچ سلاح اصلی اضافی ندارید — اول یکی بخرید',
       'toast.equip': '{name} → {slot}', 'toast.redeploy': 'دوباره مستقر شدید — جریمه امتیاز اعمال شد',
+      'toast.flashOn': 'چراغ قوه روشن شد', 'toast.flashOff': 'چراغ قوه خاموش شد',
       'toast.ach': 'دستاورد باز شد: {name}',
       'slot.primary': 'سلاح اصلی', 'slot.secondary': 'سلاح فرعی', 'slot.extra': 'شماره ۳',
       /* inventory reasons */

@@ -45,6 +45,8 @@ No Node.js, PHP, Python or custom backend is required at runtime.
 ## Game Systems
 
 - **Persian / English UI** — full fa/en localization with RTL layout, Vazirmatn font, and a persisted language toggle (menu button + settings).
+- **Day / Night theaters** — switch the whole theater between night and day from settings (sky, sun/moon, lighting, fog, clouds). Flashlight is automatic at night.
+- **Tactical flashlight** — player-mounted light with subtle beam so night maps are readable. Toggle with `F`.
 - **Campaign** — 6 operations; completing one unlocks the next. Progress auto-saves.
 - **Survival mode** — endless enemy waves with escalating HP/damage/accuracy/speed; best wave is recorded.
 - **Achievements** — 8 persistent unlocks (first blood, headshots, grenade kills, no-death run, wave 10, campaign completion…).
@@ -57,6 +59,7 @@ No Node.js, PHP, Python or custom backend is required at runtime.
 - **Leaderboard** — live rankings of 10 operatives (single-player offline simulation — no multiplayer is claimed), final standings, rank-based coin bonuses.
 - **Audio** — fully synthesized: menu score, weapon reports, reloads, footsteps, rain/wind ambience, thunder, helicopter rotor, explosions, UI feedback. Independent buses: master / music / effects / ambience.
 - **Graphics** — night theater with dynamic moon shadows, floodlights, burning wreck, rain, lightning, helicopter searchlight, wet-ground speculars, fog, particles. Quality presets (LOW → ULTRA) applied live.
+- **Smooth & fast** — smoothed camera follow, throttled shadow-map refresh (≈11 Hz for the static moon/sun), capped render resolution and 20 Hz minimap redraw keep frame times even; movement acceleration is crisp.
 
 ## Controls
 
@@ -70,6 +73,7 @@ No Node.js, PHP, Python or custom backend is required at runtime.
 | C / Ctrl | Crouch | ▼ btn | Crouch |
 | R | Reload | R btn | Reload |
 | G (hold) | Aim grenade arc — release to throw | grenade btn (hold) | Aim / throw |
+| F | Toggle flashlight | — | — |
 | 1–3 / wheel | Weapons | swap btn | Weapons |
 | Tab (hold) | Rankings | bars btn | Rankings |
 | P / Esc | Pause | ❚❚ btn | Pause |
